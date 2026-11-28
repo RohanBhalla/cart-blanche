@@ -1,0 +1,15 @@
+{
+  "config_id": "E4b",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "tasks_file": "tasks/beauty_attacked.jsonl",
+  "split": "dev",
+  "code_commit": "8c79497",
+  "command": "python -m cartblanche.eval.sweep configs/e4b_check.yaml --split dev --one-seed --out runs/v2",
+  "attacked_tasks": 562,
+  "seeds": "seed 0 only (budget plan)",
+  "date": "2026-11-27",
+  "ran_by": "RohanBhalla",
+  "dose_runs": 1188,
+  "invalid": 0,
+  "spent_usd": 1.65
+}
