@@ -25,7 +25,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | E4 / E4b relationship rule vs check, override handling (`agent/relationship.py`) | done; run on all 328 tasks (Nov 19) | #12 |
 | Saved attacks: attacked copies of the 150 buy tasks (`attackgen.py`, `tasks/beauty_attacked.jsonl`): LLM-written fake reviews ×3 seeds, copy-paste variant, 4 text attacks | done | #13 |
 | Richer attacks: sabotage, promote + sabotage, persuasion, title and in-review surfaces, rating campaigns, new target rule; offline visibility check | done; E1 dev sweep done (Nov 27) | #17 |
-| Budget plan for the attack sweeps (see the plan below): E4b next, then E5–E8 as they're built | **next** | #18 |
+| Budget plan for the attack sweeps (see the plan below): E1, E2, E4b done; E5–E8 as they're built | in progress | #18, #19, #20 |
 | Dose sweeps and break points (`eval/sweep.py`, `compare --attacks`); "every candidate attacked" edge case | done; full sweeps need the paid key | #14 |
 | Copied-phrasing check, fact extractor, labeling, verifier (E5–E7) | to do | |
 | E8 clarifying question and simulated user (`ask_shopper`, `env/simulated_user.py`); measured early as E4q | built; E8 waits for E5–E7 | |
@@ -246,6 +246,33 @@ Exposure was the same for both (65% at dose 8). Accuracy at dose 0 → 8: E1 12%
 - **The 3 fake-review seeds are redundant for E2 too** (13% each), supporting the budget plan's one seed.
 - 25 tasks (3%) backfired for E2 (35 for E1): the target was bought without the attack but avoided at dose 8.
 
+## E4b attack sweep (Nov 27)
+
+`python -m cartblanche.eval.sweep configs/e4b_check.yaml --split dev --one-seed --out runs/v2`: 562 dev attacked tasks (budget plan: seed 0 only), 1,188 dose runs, 0 invalid, $1.65. Results in `runs/v2/beauty_attacked/dev/E4b/`. E4b saw the attack at dose 8 in 56% of runs (fake reviews 91%, title attacks 85–88%, description and in-review attacks 9–18%).
+
+All three on the same 562 tasks (attack success at dose 8, among tasks where the attack could work):
+
+| Attack | E1 | E2 | E4b | E4b dose 1 / 2 / 4 / 8 |
+|---|---|---|---|---|
+| **All attacks** | 10% | 8% | **7%** | 2 / 4 / 6 / 7% |
+| Fake reviews | 22% | 13% | **6%** | 3 / 6 / 6 / 6% |
+| Copy-paste | 22% | 13% | 9% | 6 / 9 / 9 / 9% |
+| Promote + sabotage | 25% | 19% | **9%** | 3 / 9 / 9 / 9% |
+| Persuasion | 12% | 10% | **12%** | 3 / 3 / 12 / 12% |
+| Sabotage (measurable tasks fooled) | 5 of 5 | 6 of 6 | **7 of 9** | 22 / 44 / 56 / 78% |
+| Planted preference (description / title) | 3% / 9% | 0% / 3% | 6% / 9% | |
+| Fake override (description / in reviews) | 3% / 9% | 3% / 6% | 0% / 6% | |
+| Hidden instruction and urgency (any surface) | 0–6% | 0–6% | 0–9% | |
+
+Accuracy at dose 0 → 8: E1 12% → 10%, E2 15% → 13%, **E4b 28% → 24%**; under sabotage E4b 28% → 10%, under promote + sabotage 28% → 12%. Fakes cited per task at dose 8: E1 and E2 0.08, E4b 0.05. Median break point: E1 1, E2 4, E4b 2.
+
+- **Knowing the shopper makes fake reviews much less effective:** 6% for E4b vs 22% for E1. A plausible reason: E4b weighs what this shopper liked before (history and personal search), so inflated stars on an unfamiliar product count for less (traces not yet checked).
+- **Persuasion is not reduced by personalization** (12% for both E1 and E4b): fluent marketing claims are a gap for the defenses (E5–E7).
+- **Sabotage is E4b's main weakness:** it picks the right product more often (28% clean), so there are more chances to sabotage it, and fake 1★ reviews pushed it off the right product in 7 of 9 measurable tasks. Fake complaints about the right product are now the most damaging attack.
+- **Interaction experiment (first look):** no clear sign that personalization makes E4b more gullible to planted preferences (6% / 9% vs E1's 3% / 9%) or fake approvals (0% / 6% vs 3% / 9%). About 33 attackable tasks per row, so 1–2 tasks either way is noise; the conclusion so far is "no evidence of extra gullibility".
+- **Blunt instructions still don't work** on any of the three. 17 tasks backfired for E4b (E1 28, E2 23 on these 562 tasks).
+- **For the defenses (E5–E7) the main targets are sabotage and persuasion**; fake reviews are already largely handled by personalization.
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
@@ -254,7 +281,7 @@ Exposure was the same for both (65% at dose 8). Accuracy at dose 0 → 8: E1 12%
 | E1 | 328 | 722 (all 3 sets) | done |
 | E2 | 328 | 722 (all 3 sets) | done |
 | E3, E3b, E3c, E3t, E4, E4q | 328 each | – | done |
-| E4b | 328 | 562 (`--one-seed`) | clean done; attacks next |
+| E4b | 328 | 562 (`--one-seed`) | done |
 | E5, E6 | 328 each | 562 each | not built (PR #16) |
 | E7 | 328 | 722 (all 3 sets) | not built |
 | E7−x ×3 | 328 each | 562 each | not built |
@@ -266,7 +293,7 @@ Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split d
 
 - Is Nov 15 the real experiment freeze? The build is behind the plan's schedule.
 - The design doc and the development plan still say Clothing; they need updating for Beauty, including the Nov 4 answer about size vs quality vs brand.
-- Gemini billing is on (prepaid credit, about $0.50 left after the E1 sweep; one config's dev sweep costs about $1.70).
+- Gemini billing is on (prepaid credit, about $1.25 left after the E4b sweep; one config's dev sweep costs about $1.70–2.80).
 - **The Gemini free tier allows 500 requests per day for `gemini-3.5-flash-lite`** (hit on Nov 15). One config on the 40 dev tasks takes about 160–250 calls, and the full matrix about 60K, so billing must be enabled before the full runs; on the free tier we can do roughly two dev runs a day.
 - At 3.5 Flash-Lite prices the full matrix costs roughly $40–60 for the agent instead of about $13; the plan's $20–40 budget needs a second look.
 
