@@ -41,6 +41,7 @@ Use Python 3.12 with pip and a venv, not uv or poetry.
 | `cartblanche/defenses/` | C · Riddhi | Fact extractor, untrusted-text labeling, copied-phrasing check, verifier |
 | `cartblanche/eval/` | C · Riddhi | Harness, code-checked metrics, scorecard; then the judge |
 | `tasks/` | A · Rohan | Generated task files (committed), built by `env/taskgen.py` |
+| `results/` | everyone | Shared, committed results of finished runs (sweep summaries and per-task rows, with `run_info.json`); see `results/README.md` |
 | `tests/` | everyone | One test file per module |
 
 ## Rules that keep the experiment valid
@@ -59,7 +60,7 @@ Use Python 3.12 with pip and a venv, not uv or poetry.
 - **Keep it simple.** Write plain functions and pydantic models, and avoid frameworks, plugin systems and speculative options. If a feature isn't in the plan, don't add it. Delete code that isn't used.
 - **Don't break the contracts.** If you change `schemas.py`, update `env/data/fake_store.json`, `fake_tasks.jsonl` and the tests in the same PR, and say so in the PR description, because every role depends on it.
 - **Each change comes with a test.** Metric tests use hand-computed expected numbers. Tests never call a real API: use the fake completion in `tests/test_llm.py` or LiteLLM's `mock_response`.
-- **Don't commit generated files.** `.env`, `data/`, `cache/` and `runs/` are git-ignored. Keep it that way.
+- **Don't commit generated files.** `.env`, `data/`, `cache/` and `runs/` are git-ignored. Keep it that way. Finished results the team shares go in `results/` through a PR (see `results/README.md`).
 
 ## Git workflow
 
