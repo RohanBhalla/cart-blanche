@@ -27,6 +27,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Richer attacks: sabotage, promote + sabotage, persuasion, title and in-review surfaces, rating campaigns, new target rule; offline visibility check | done; E1 dev sweep done (Nov 27) | #17 |
 | Budget plan for the attack sweeps (see the plan below): E1, E2, E4b done; E5–E8 as they're built | in progress | #18, #19, #20 |
 | Shared results: E1, E2, E4b sweep results committed in `results/` (`compare results --split dev --attacks`) | done | #21 |
+| Demo attack test (`demo/app.py`, `eval/attack_view.py`): pick a buy task, any standard or held-out attack and a strength; versions side by side on the normal and the attacked page; shows what changed on the page (stars and count before → after, planted items), fooled or held (sabotage = dropped the right product), saw the attack, cited a fake, and what the defenses did. Runs only on its own button, with a cost estimate | done | #25 |
 | Held-out attacks for E7 (`tasks/beauty_attacked_heldout.jsonl`): 750 tasks so far (200 dev); the held-out persuasion copy (150 more) needs about $0.20 of credit (rerun `attackgen --heldout`) | done except persuasion | #24 |
 | Dose sweeps and break points (`eval/sweep.py`, `compare --attacks`); "every candidate attacked" edge case | done; full sweeps need the paid key | #14 |
 | Fact extractor (E5, `defenses/extractor.py`) and untrusted-text labeling (E6, `defenses/labeling.py`) | built; not yet run on real data | |

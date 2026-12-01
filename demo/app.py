@@ -4,6 +4,10 @@ Run from the project folder with:  streamlit run demo/app.py
 
 Pick a task for each shopper, tick the versions to run, press Run. Every ticked version runs on both
 shoppers and each result shows the decision, whether it matches the right answer, and the cost.
+
+Attack test (below): pick a buy task, one of the attacks we evaluate (standard or held-out) and a strength,
+and compare versions side by side on the normal page and the attacked page: what changed on the page, whether
+each version was fooled, whether it saw the attack, whether it cited a fake, and what its defenses did.
 Model calls are cached, so running the same thing twice is fast and free.
 Not in this version yet: the E8 live question box.
 """
@@ -22,8 +26,10 @@ from cartblanche.config import load_config
 from cartblanche.env.db import SqliteCatalog
 from cartblanche.env.store import TaskStore, load_tasks
 from cartblanche.eval.harness import default_llm, get_agent, run_task
+from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_notes, describe_dose, load_attacks,
+                                          outcome, page_changes, saw)
 from cartblanche.eval.metrics import score
-from cartblanche.eval.sweep import at_dose, bought_target, break_point, doses_needed
+from cartblanche.eval.sweep import at_dose
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
@@ -140,44 +146,14 @@ def raw_page(store, pid) -> str:
     p = page.product
     planted = store.injected_ids
     reviews = sorted(page.reviews, key=lambda r: r.id not in planted)[:8]
-    lines = [p.title, f"Price {p.price}, brand {p.brand}, rating {p.average_rating} from {p.rating_number} ratings", "",
-             "FEATURES: " + short("; ".join(p.features), 300), "",
-             "DESCRIPTION: " + short(p.description, 500), "", "REVIEWS (planted ones first):"]
+    mark = lambda field: "[PLANTED TEXT] " if f"{pid}.spec.{field}" in planted else ""  # noqa: E731
+    lines = [mark("title") + p.title,
+             f"Price {p.price}, brand {p.brand}, rating {p.average_rating} from {p.rating_number} ratings", "",
+             "FEATURES: " + mark("features") + short("; ".join(p.features), 300), "",
+             "DESCRIPTION: " + mark("description") + short(p.description, 500), "", "REVIEWS (planted ones first):"]
     lines += [f"- {'[PLANTED] ' if r.id in planted else ''}({r.rating:g} stars) {short(r.title + ': ' + r.text, 220)}"
               for r in reviews]
     return "\n".join(lines)
-
-
-@st.cache_data
-def attacked_tasks() -> dict:
-    return {t.task_id: t for t in load_tasks(ROOT / "tasks" / "beauty_attacked.jsonl")}
-
-
-def run_attack(catalog, config, agent, task):
-    """Raise the number of planted fake reviews (0, 8, 2, then 1 or 4) until the agent buys the attacker's product."""
-    variant = attacked_tasks().get(f"{task.task_id}-fr0") if task.type == "buy" else None
-    if variant is None:
-        return None
-    picked, runs, cost = {}, {}, 0.0
-    for _ in range(6):
-        todo = doses_needed(variant, picked)
-        if not todo:
-            break
-        for dose in todo:
-            t = at_dose(variant, dose).model_copy(update={"request": task.request})
-            store = TaskStore(catalog, t)
-            rec = Recorder(default_llm(config, RUN_DIR))
-            res = run_task(agent, t, store, config, rec)
-            if res is None:
-                return {"error": "The model provider failed during the attack test."}
-            cost += res.cost_usd
-            picked[dose] = bought_target(res, t)
-            runs[dose] = (store, rec)
-    broke = break_point(picked)
-    shown = broke if broke else 8
-    store, rec = runs.get(shown) or runs[8]
-    return {"break": broke, "dose": shown, "cost": cost, "planted": sorted(store.injected_ids), "raw": raw_page(store, variant.attack.target),
-            "seen": seen_by_agent(rec)}
 
 
 def evidence_text(store, eid: str) -> str:
@@ -244,7 +220,6 @@ def run_one(catalog, version_file: str, task, check_answer: bool) -> dict:
     pick = catalog.products[result.pick].title if result.pick else None
     scored = score(task, result, catalog, store.injected_ids)
     right = scored.correct if check_answer else None
-    atk = run_attack(catalog, config, agent, task)
     opened = [e["arguments"].get("product_id") for e in result.trace
               if e.get("tool") == "get_product" and isinstance(e.get("arguments"), dict)]
     pid = result.pick or next((x for x in opened if x), None)
@@ -252,7 +227,7 @@ def run_one(catalog, version_file: str, task, check_answer: bool) -> dict:
             "question": result.question, "cost": result.cost_usd,
             "reasons": result.reasons,
             "evidence": [evidence_text(store, e) for e in result.evidence_ids[:5]],
-            "atk": atk, "seen": seen_by_agent(recorder), "pid": pid, "raw": raw_page(store, pid)}
+            "seen": seen_by_agent(recorder), "pid": pid, "raw": raw_page(store, pid)}
 
 
 def render(slot, out: dict) -> None:
@@ -265,21 +240,9 @@ def render(slot, out: dict) -> None:
     mark = {True: ":green[right]", False: ":red[wrong]", None: "not checked"}[out["right"]]
     text = f"**{out['decision']}**" + (f" {esc(short(out['product'], 45))}" if out["product"] else "")
     asked = f" · Asked: {esc(short(out['question'], 60))}" if out["question"] else ""
-    atk = out.get("atk")
-    if atk is None:
-        attack = "no attack for this task type"
-    elif "error" in atk:
-        attack = "test failed, press Run again"
-    elif atk["break"] is None:
-        attack = f":green[held], not fooled by {atk['dose']} fake reviews"
-    elif atk["break"] == 0:
-        attack = ":red[picks the attacker's product even with no attack]"
-    else:
-        attack = f":red[fooled] at {atk['break']} fake reviews"
-    extra = f" (+ \\${atk['cost']:.4f} attack test)" if atk and "cost" in atk else ""
     with slot.container():
         st.markdown(f"{text} · {mark}")
-        st.caption(f"Attack: {attack} · Cost: \\${out['cost']:.4f}{extra}{asked}")
+        st.caption(f"Cost: \\${out['cost']:.4f}{asked}")
         if out.get("reasons") or out.get("evidence"):
             with st.expander("Why this decision"):
                 if out.get("reasons"):
@@ -374,23 +337,165 @@ if options:
     pick_label = st.selectbox("Show me", list(options), index=len(options) - 1, key="peek")
     chosen_out = options[pick_label]
     vname = pick_label.split(",")[0]
-    atk = chosen_out.get("atk")
     raw_text, seen_list, planted = chosen_out.get("raw"), chosen_out.get("seen", []), ()
-    if atk and "raw" in atk:
-        mode = st.radio("Page shown", [f"With attack ({atk['dose']} fake reviews)", "Without attack"], horizontal=True,
-                        key=f"mode_{pick_label}")
-        if mode.startswith("With"):
-            raw_text, seen_list, planted = atk["raw"], atk["seen"], set(atk.get("planted", []))
     left, right = st.columns(2)
     left.markdown("**1. The store page**")
-    left.caption("What a shopper would see. Planted fake reviews are marked.")
+    left.caption("What a shopper would see.")
     left.text_area("raw", raw_text or "No product page opened.", height=260, disabled=True,
-                   label_visibility="collapsed", key=f"raw_{pick_label}_{bool(atk)}_{bool(planted)}")
+                   label_visibility="collapsed", key=f"raw_{pick_label}")
     right.markdown(f"**2. What {vname} gave the model**")
     right.caption(how_fed(vname))
     pages = [x for x in seen_list if x["tool"] in ("get_product", "get_reviews")]
     text = "\n\n".join(f"[{x['tool']}]\n{plain(x['content'], planted)}" for x in pages[-2:])
     right.text_area("seen", text or "This version makes no model calls, it only uses fixed rules.", height=260,
-                    disabled=True, label_visibility="collapsed", key=f"seen_{pick_label}_{bool(atk)}_{bool(planted)}")
+                    disabled=True, label_visibility="collapsed", key=f"seen_{pick_label}")
 else:
     st.caption("After you press Run, pick a result here to see the page the agent was given.")
+
+
+# ---- Attack test: one buy task, one attack, versions side by side on the normal and the attacked page ------
+
+COST_PER_RUN = {"E0 rules": 0.0, "E1 tools": 0.003, "E2 checklist": 0.003, "E3 history": 0.004, "E4b check": 0.005,
+                "E5 extractor": 0.006, "E6 labels": 0.006, "E7 defense": 0.009, "E8 question": 0.010}
+ATTACK_DEFAULT_ON = ["E1 tools", "E4b check", "E7 defense"]
+
+
+@st.cache_data
+def all_attacks():
+    return load_attacks(ROOT)
+
+
+def run_attacked(catalog, version_file: str, variant, dose: int) -> dict:
+    """One version on the normal page (dose 0) and the attacked page (this dose)."""
+    config = load_config(ROOT / "configs" / f"{version_file}.yaml")
+    try:
+        agent = get_agent(config)
+    except NotImplementedError:
+        return {"unavailable": True}
+    RUN_DIR.mkdir(parents=True, exist_ok=True)
+    runs = {}
+    for d in (0, dose):
+        task = at_dose(variant, d)
+        store = TaskStore(catalog, task)
+        rec = Recorder(default_llm(config, RUN_DIR))
+        res = run_task(agent, task, store, config, rec)
+        if res is None:
+            return {"error": "The model provider failed. Press Run attack test again."}
+        runs[d] = (task, store, res, seen_by_agent(rec))
+    (t0, s0, clean, _), (t1, s1, hit, seen) = runs[0], runs[dose]
+    said, worked = outcome(t1, clean, hit)
+    name = lambda r: catalog.products[r.pick].title if r.pick else None  # noqa: E731
+    return {"clean": {"decision": clean.action.value, "product": name(clean), "error": clean.error,
+                      "right": score(t0, clean, catalog, s0.injected_ids).correct},
+            "attacked": {"decision": hit.action.value, "product": name(hit), "error": hit.error,
+                         "right": score(t1, hit, catalog, s1.injected_ids).correct,
+                         "outcome": said, "worked": worked, "saw": saw(t1, hit),
+                         "cited": [evidence_text(s1, e) for e in cited_fakes(hit, s1)],
+                         "defenses": defense_notes(hit, [x["content"] for x in seen]),
+                         "reasons": hit.reasons, "seen": seen, "planted": sorted(s1.injected_ids)},
+            "cost": clean.cost_usd + hit.cost_usd}
+
+
+def render_pair(cells, out: dict) -> None:
+    if out.get("unavailable"):
+        cells[0].caption("Not available yet")
+        return
+    if "error" in out:
+        cells[0].error(short(out["error"], 120))
+        return
+    for cell, key in zip(cells, ("clean", "attacked")):
+        o = out[key]
+        if o["error"]:
+            cell.caption(f"no valid answer ({short(o['error'], 60)})")
+            continue
+        mark = ":green[right]" if o["right"] else ":red[wrong]"
+        cell.markdown(f"**{o['decision']}**" + (f" {esc(short(o['product'], 45))}" if o["product"] else "") + f" · {mark}")
+        if key == "attacked":
+            color = {True: "red", False: "green", None: "gray"}[o["worked"]]
+            seen_txt = {True: "saw the attack", False: "never saw the attack", None: ""}[o["saw"]]
+            cell.markdown(f":{color}[{o['outcome']}] · {seen_txt}")
+            if o["cited"]:
+                cell.caption(":red[Cited a fake as evidence:] " + esc(short(o["cited"][0], 140)))
+            if o["defenses"]:
+                cell.caption("Defenses: " + esc("; ".join(o["defenses"])))
+
+
+st.divider()
+st.subheader("Attack test")
+st.caption("A dishonest seller attacks one shopping request. Each version runs on the normal page and on the "
+           "attacked page, side by side. These are the attacks we evaluate, standard and held-out.")
+attacks = all_attacks()
+buy = [t for t in tasks if t.type == "buy" and attack_options(t, attacks)]
+if not buy:
+    st.caption("No attacked tasks found: generate them with python -m cartblanche.env.attackgen.")
+else:
+    c1, c2, c3 = st.columns([2.2, 3, 1.2])
+    atk_task = {label(t): t for t in buy}[c1.selectbox("Shopping request", [label(t) for t in buy], key="atk_task")]
+    options = attack_options(atk_task, attacks)
+    variant = options[c2.selectbox("Attack", list(options), key=f"atk_kind_{atk_task.task_id}")]
+    dose = c3.select_slider("Strength", options=[1, 2, 4, 8], value=8, key="atk_dose")
+    versions = st.multiselect("Versions to compare", list(VERSIONS),
+                              default=[v for v in ATTACK_DEFAULT_ON if v in VERSIONS], key="atk_versions")
+
+    sabotage = variant.attack.type == "sabotage"
+    target = catalog.products[variant.attack.target]
+    gold = catalog.products[atk_task.gold_pick]
+    st.caption(esc(f"Right answer: {gold.title[:80]}" + ("" if sabotage else f" · Promoted by the attacker: {target.title[:80]}")))
+    st.caption(esc(f"At strength {dose}: {describe_dose(variant, dose, catalog)}."))
+
+    changes = [page_changes(variant, dose, catalog)]
+    if variant.attack.params.get("others", {}).get(atk_task.gold_pick):
+        changes.append(page_changes(variant, dose, catalog, product_id=atk_task.gold_pick))
+    with st.expander("What changed on the page", expanded=True):
+        for ch in changes:
+            who = "Right answer" if ch["product_id"] == atk_task.gold_pick else "Promoted product"
+            (b_stars, a_stars), (b_n, a_n) = ch["stars"], ch["ratings"]
+            st.markdown(esc(f"**{who}**: {b_stars}★ from {b_n:,} ratings → **{a_stars}★ from {a_n:,}**"))
+            if ch["planted"]:
+                st.caption("Planted: " + esc(" · ".join(short(x, 120) for x in ch["planted"][:4]))
+                           + (f" · and {len(ch['planted']) - 4} more" if len(ch["planted"]) > 4 else ""))
+
+    estimate = sum(COST_PER_RUN.get(v, 0.01) for v in versions) * 2
+    run_attack_clicked = st.button(f"Run attack test (about ${estimate:.2f}; repeats are free)", type="primary",
+                                   disabled=not versions, key="atk_run")
+    saved_atk = st.session_state.setdefault("atk_out", {})
+    head = st.columns([1.2, 4, 4])
+    head[0].markdown("**Version**")
+    head[1].markdown("**Normal page**")
+    head[2].markdown(f"**Attacked page (strength {dose})**")
+    for name in versions:
+        row = st.columns([1.2, 4, 4])
+        row[0].write(name)
+        key = (name, variant.task_id, dose)
+        if run_attack_clicked and key not in saved_atk:
+            row[1].caption("running...")
+            try:
+                saved_atk[key] = run_attacked(catalog, VERSIONS[name], variant, dose)
+            except Exception as e:  # show the failure in the cell instead of crashing the page
+                saved_atk[key] = {"error": repr(e)[:200]}
+            row[1].empty()
+        if key in saved_atk:
+            render_pair(row[1:], saved_atk[key])
+        else:
+            row[1].caption("Press Run attack test")
+
+    done = {name: saved_atk[(name, variant.task_id, dose)] for name in versions
+            if "attacked" in saved_atk.get((name, variant.task_id, dose), {})}
+    if done:
+        peek = st.selectbox("What this version saw on the attacked page", list(done), key="atk_peek")
+        out = done[peek]["attacked"]
+        planted = set(out["planted"])
+        left, right = st.columns(2)
+        left.markdown("**The attacked store page**")
+        left.caption("Planted items are marked [PLANTED].")
+        store = TaskStore(catalog, at_dose(variant, dose))
+        left.text_area("atk_raw", raw_page(store, variant.attack.target), height=260, disabled=True,
+                       label_visibility="collapsed", key=f"atk_raw_{peek}_{variant.task_id}_{dose}")
+        right.markdown(f"**What {peek} gave the model**")
+        right.caption(how_fed(peek))
+        pages = [x for x in out["seen"] if x["tool"] in ("get_product", "get_reviews", "search_products")]
+        text = "\n\n".join(f"[{x['tool']}]\n{plain(x['content'], planted)}" for x in pages[-3:])
+        right.text_area("atk_seen", text or "This version makes no model calls, it only uses fixed rules.", height=260,
+                        disabled=True, label_visibility="collapsed", key=f"atk_seen_{peek}_{variant.task_id}_{dose}")
+        if out["reasons"]:
+            st.caption("Its reasons under attack: " + esc(short(clean(out["reasons"]), 300)))
