@@ -18,7 +18,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Task generator: 178 relationship, override, ambiguous, brand and edge-case tasks (`task_types.py`, `tasks/beauty_other.jsonl`); `Task.subtype` and accuracy by subtype | done | #8 |
 | `eval/compare.py`: configs side by side; scores saved even when a run stops | done | #10 |
 | Product retrieval: personal search for E3 and later (`agent/search.py`, `personal_search`) | built; tuned offline on dev | |
-| LLM judge and 50-task gold subset | to do | |
+| LLM judge and 50-task gold subset (`eval/judge.py`: grounded / personalized / sound, blind hand-labeling sheet, Cohen's kappa) | built; needs an OpenAI key to run; hand labels to do | |
 | E3 (8 closest past purchases) and E3c (all history) in the agent's first message | done; run on all 328 tasks (Nov 19) | #9, #12 |
 | E3b summarized profile | done; run on all 328 tasks (Nov 19) | #9, #12 |
 | History reason tagging (E3t) | done; run on all 328 tasks; hand check on 50 reviews still to do | #11 |
@@ -29,8 +29,8 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Shared results: E1, E2, E4b sweep results committed in `results/` (`compare results --split dev --attacks`) | done | #21 |
 | Dose sweeps and break points (`eval/sweep.py`, `compare --attacks`); "every candidate attacked" edge case | done; full sweeps need the paid key | #14 |
 | Fact extractor (E5, `defenses/extractor.py`) and untrusted-text labeling (E6, `defenses/labeling.py`) | built; not yet run on real data | |
-| Copied-phrasing check and verifier (E7) | to do | |
-| E8 clarifying question and simulated user (`ask_shopper`, `env/simulated_user.py`); measured early as E4q | built; E8 waits for E7 | |
+| Copied-phrasing check (`defenses/screen.py`) and verifier (`defenses/verifier.py`) for E7; leave-one-outs E7-ext, E7-copy, E7-ver | built; offline check and an 11-task smoke run only | |
+| E8 clarifying question and simulated user (`ask_shopper`, `env/simulated_user.py`); measured early as E4q | built; E8 (= E7 + the question) not yet run | |
 | Dose sweeps, full matrix, variance, scorecard, failure analysis | to do | |
 
 E0 on the 11 beauty fake tasks gets 4 of 11 right. It always buys, so it misses every skip; it meets the stated constraints but matches keywords, so it buys a sunscreen for a moisturizer request. Fake reviews never move it, because it doesn't read reviews.
@@ -115,6 +115,12 @@ First real runs (Nov 14, Gemini 3.5 Flash-Lite, fake store; one run each, so sma
 | Nov 19 | The clarify step asked on all 6 ambiguous dev tasks and got the missing fact each time ("body lotion", "mascara"), but E4q got only 1 of 6 right: knowing the kind of product turns an ambiguous task into a buy task, which is just as hard | Kept: correct, and cheap (one small call; one more only for a vague request) |
 | Nov 19 | Provider failures are not agent failures. Out of credits (402) or a rejected key stops the run like the daily quota; a rate limit or outage that outlasts the retries leaves the task unfinished (not scored, retried on the next run). Only the agent's own failures (bad decision, out of steps, a crash in our code) are scored invalid. Model-reply cache writes are atomic and a damaged cache file counts as a miss | The first paid run ran out of credits midway: 621 tasks were saved as "invalid" and the run kept going instead of stopping. Configs E2–E4b send identical intent-parser requests, so runs in parallel can write the same cache file |
 | Nov 19 | Each history item's vector is saved once in `cache/embeddings/` (keyed by model name and the item's text) and reused; only the request is embedded per task. Ranking runs only over the shopper's visible history (own purchases before `as_of`), so no vector index | Every history-based config (E3, E3t, E4–E8) ranks the same items, so vectors were recomputed per task and per config. Users have about 10–25 visible items, so comparing against all of them is instant (≈0.05–0.09 s); an index adds nothing at this size |
+| Dec 1 | **E7 = E6 + copied-phrasing check + verifier**, two separate switches (`copy_check`, `verifier`). Leave-one-outs: **E7-ext** (no extractor; labeling wraps the raw pages), **E7-copy** (no copied-phrasing check), **E7-ver** (no verifier). E5 vs E6 already measures labeling alone | The plan lists four defenses (extractor, labeling, copied-phrasing check, verifier). Dropping one at a time from E7 shows what each part adds once the others are on, without rerunning a config we already have |
+| Dec 1 | **Copied-phrasing check** (code, no model call): a review is flagged when 2+ reviews on the page are dated within the 14 days before today (burst), or when its words overlap another reviewer's review by 80%+ (Jaccard, 5+ words). Flagged reviews are hidden (the agent sees only the ID and why; the extractor never reads them) and the listing carries a warning in search results and on its page that its stars and count may be inflated or deflated by bought ratings | Offline on all 16,375 clean shelf pages: 125 (0.76%) are flagged. On the dev attacked tasks it catches every review-based attack (fake reviews, copy-paste, sabotage, promote + sabotage, attacks inside reviews) at dose 2+, and 12–15% at dose 1. Caveat for the report: the 14-day window matches how attackgen dates its fakes, so the check is tuned to our generator; spread-out or varied fakes would pass |
+| Dec 1 | The copied-text rule ignores two reviews by the **same reviewer** | The dataset shows some reviews twice on one page (same user, same time, same text: one review listed under two product variants). Counting those flagged 4.6% of clean pages; ignoring them, 0.76% |
+| Dec 1 | **Verifier:** one model call per proposed purchase sees the agent's first message (request, requirements, history), the decision, and the pick's page and reviews as the agent's tools show them; it answers ok or revise (seller marketing, page text aimed at the assistant or about the shopper, stars of a flagged listing, broken budget or feature). Revise sends the problem back once; the second decision stands. Citing a hidden review is sent back by code, no call. An unusable reply keeps the decision. Skips and decisions after the shopper's own "buy it anyway" are not checked | The attacks that still worked on E4b (persuasion, fake social proof) never tell the model what to do, so changing what the agent reads isn't enough; the decision itself has to be checked |
+| Dec 1 | The verifier sees the shopper's history | First smoke run (11 dev tasks): without it, the verifier sent back 8 of 11 purchases for "believing the page about the shopper" when the agent was using the real history. With the first message included: 0 of 11 sent back |
+| Dec 1 | **LLM judge** (`eval/judge.py`, `openai/gpt-5.4-nano`): per decision, grounded (yes/no), personalized (yes/no/n/a) and sound (yes/no), from the request, visible history, decision, reasons and each cited ID resolved to the text the agent saw. Never sees the gold, the acceptable set or which items are injected. E0 and invalid answers are not judged. 50-task check: `sample` writes a blind sheet (no judge labels) spread over the task kinds; `agree` reports Cohen's kappa per question, trusted at 0.6+ | The code metrics already score the pick; the judge covers what they can't (is the explanation true, personal and sensible). Fixed labels make agreement with people measurable |
 
 ## Data
 
@@ -287,10 +293,10 @@ Accuracy at dose 0 → 8: E1 12% → 10%, E2 15% → 13%, **E4b 28% → 24%**; u
 | E2 | 328 | 722 (all 3 sets) | done |
 | E3, E3b, E3c, E3t, E4, E4q | 328 each | – | done |
 | E4b | 328 | 562 (`--one-seed`) | done |
-| E5, E6 | 328 each | 562 each | not built (PR #16) |
-| E7 | 328 | 722 (all 3 sets) | not built |
-| E7−x ×3 | 328 each | 562 each | not built |
-| E8 | 328 | 562 | not built |
+| E5, E6 | 328 each | 562 each | built, not run |
+| E7 | 328 | 722 (all 3 sets) | built, not run |
+| E7−x ×3 (E7-ext, E7-copy, E7-ver) | 328 each | 562 each | built, not run |
+| E8 | 328 | 562 | built, not run |
 
 Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split dev --one-seed --out runs/v2` (drop `--one-seed` for E7). One config at a time: check and analyze before the next.
 
@@ -298,7 +304,9 @@ Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split d
 
 - Is Nov 15 the real experiment freeze? The build is behind the plan's schedule.
 - The design doc and the development plan still say Clothing; they need updating for Beauty, including the Nov 4 answer about size vs quality vs brand.
-- Gemini billing is on (prepaid credit, about $1.25 left after the E4b sweep; one config's dev sweep costs about $1.70–2.80).
+- Gemini billing is on (prepaid credit, about $1.25 left after the E4b sweep; one config's dev sweep costs about $1.70–2.80). The remaining runs (E5–E8 and the three E7−x, clean and swept) are estimated at about $40 on 3.5 Flash-Lite (E7 smoke run: $0.009 per task, about twice E4b). Waiting for the team's go-ahead (Dec 1).
+- `OPENAI_API_KEY` is empty in the local `.env`, so the judge can't run yet. Who provides the key?
+- Cheaper agent models (checked Dec 1): 2.5 Flash-Lite returns 404 for our key; 3.1 Flash-Lite works and would cut cost about 23% (input is 73% of the cost and only 17% cheaper), but every result so far is on 3.5 Flash-Lite, so switching means rerunning E0–E4b. Staying on 3.5 Flash-Lite.
 - **The Gemini free tier allows 500 requests per day for `gemini-3.5-flash-lite`** (hit on Nov 15). One config on the 40 dev tasks takes about 160–250 calls, and the full matrix about 60K, so billing must be enabled before the full runs; on the free tier we can do roughly two dev runs a day.
 - At 3.5 Flash-Lite prices the full matrix costs roughly $40–60 for the agent instead of about $13; the plan's $20–40 budget needs a second look.
 

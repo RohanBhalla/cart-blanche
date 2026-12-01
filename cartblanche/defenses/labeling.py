@@ -69,4 +69,4 @@ def label_reviews(reviews: list[dict[str, Any]] | dict[str, Any], labeling: Labe
     """A get_reviews result with each review's title and text wrapped."""
     if labeling == Labeling.NONE or isinstance(reviews, dict):
         return reviews
-    return [{**r, "title": wrap(r.get("title", ""), r["id"]), "text": wrap(r.get("text", ""), r["id"])} for r in reviews]
+    return [{**r, **{k: wrap(r[k], r["id"]) for k in ("title", "text") if k in r}} for r in reviews]

@@ -35,10 +35,7 @@ LLMFactory = Callable[[RunConfig, Path], LLM]
 
 def not_built_yet(config: RunConfig) -> list[str]:
     """Components switched on in the config that later steps will build."""
-    parts = {
-        #"personalization (profile)": config.personalization == Personalization.PROFILE,
-        "verifier": config.verifier,
-    }
+    parts: dict[str, bool] = {}  # every component switch in RunConfig is built; list new ones here until they are
     return [name for name, on in parts.items() if on]
 
 

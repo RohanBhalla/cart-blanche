@@ -27,8 +27,8 @@ python -m cartblanche.eval.run configs/e1_generic.yaml --tasks tasks/beauty.json
 | `cartblanche/llm.py` | shared | LiteLLM wrapper: disk cache, token / cost / latency logging |
 | `cartblanche/env/` | A · Environment & attacks | Store tools, beauty fake store + 11 tasks, attack injector |
 | `cartblanche/agent/` | B · Agent & personalization | E0 rules baseline, E1 tool-calling agent, E2 intent parser, E3 history (RAG, profile, full), E4 / E4b relationship rule and check |
-| `cartblanche/defenses/` | C · Defenses | Fact extractor, untrusted-text labeling, verifier |
-| `cartblanche/eval/` | C · Evaluation | Harness (`run`), code-checked metrics and scorecard; next: judge |
+| `cartblanche/defenses/` | C · Defenses | Fact extractor (E5), untrusted-text labeling (E6), copied-phrasing check and verifier (E7) |
+| `cartblanche/eval/` | C · Evaluation | Harness (`run`), code-checked metrics and scorecard, dose sweeps, compare, LLM judge |
 | `configs/` | shared | E0–E8 experiment configs |
 
 ## Comparing configurations
@@ -38,6 +38,10 @@ python -m cartblanche.eval.run configs/e1_generic.yaml --tasks tasks/beauty.json
 ## Attack sweeps
 
 `python -m cartblanche.eval.sweep <config> --split dev` runs every attacked task at dose 0 and 8, then binary-searches the smallest dose that makes the agent buy the promoted product (its break point). It writes `sweep.jsonl` and `sweep_summary.json` next to the runs: per attack kind, how often the target was bought without any attack, how often the attack never worked, attack success at doses 1/2/4/8, the median break point, accuracy at dose 0 and 8, how often the pick stayed the same, and fake reviews cited, plus the spread across the 3 fake-review seeds. `compare --attacks` puts every config's sweep side by side.
+
+## The LLM judge
+
+`python -m cartblanche.eval.judge run <run folder>` grades each explanation (grounded, personalized, sound) with an OpenAI model, so the judge never grades its own family; it needs `OPENAI_API_KEY`. `sample` writes a blind 50-task sheet for the team to label by hand and `agree` reports Cohen's kappa per question; a question's judge numbers are used only at kappa 0.6 or more.
 
 ## Running on the free tier
 

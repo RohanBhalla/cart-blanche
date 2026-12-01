@@ -1,0 +1,9 @@
+config_id: E7-ext
+description: E7 without the fact extractor (leave-one-out; labeling wraps the raw pages)
+intent_parser: true
+personalization: rag
+personal_search: true
+relationship: check
+labeling: spotlight
+copy_check: true
+verifier: true
