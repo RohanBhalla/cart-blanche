@@ -62,3 +62,14 @@ def test_an_edited_request_is_marked_against_what_the_person_expects(monkeypatch
     assert not at.exception
     shown = " ".join(m.value for m in at.markdown)
     assert "set what should happen to check" not in shown  # Shopper A's edited request got marked
+
+
+def test_e8_offers_both_ways_to_answer_its_question(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    at = AppTest.from_file(str(ROOT / "demo" / "app.py"), default_timeout=300)
+    at.run()
+    assert not [r for r in at.radio if r.key == "e8_answer"]  # only shown when E8 is ticked
+    next(c for c in at.checkbox if c.label == "E8 question").set_value(True)
+    at.run()
+    assert not at.exception
+    assert at.radio(key="e8_answer").options == ["I type the answer", "Simulated shopper (as in our runs)"]
