@@ -10,8 +10,11 @@ clarify, one call first decides whether the request names a kind of product;
 if not, the simulated shopper (environment side) answers one question.
 E4 and E4b add a relationship step on every proposed purchase: when the
 shopper already owns something of the same kind, E4 skips and E4b checks how
-the purchase relates to it (see agent/relationship.py). Later steps (defenses)
-switch on through the same RunConfig.
+the purchase relates to it (see agent/relationship.py). The defenses switch on
+through the same RunConfig: the fact extractor (E5) and labeling (E6) change
+what the page tools return; the copied-phrasing check (E7) hides reviews that
+look fake and warns on those listings; the verifier (E7) checks each proposed
+purchase once and may send it back (see defenses/).
 
 The loop: the model calls tools until it replies with a JSON decision, or
 max_steps runs out. If it skips and the task has a user override ("buy it
@@ -32,6 +35,9 @@ from cartblanche.agent.search import personal_search
 from cartblanche.config import Labeling, Personalization, RelationshipMode, RunConfig
 from cartblanche.defenses.extractor import AGENT_NOTE, Extractor
 from cartblanche.defenses.labeling import label_product, label_reviews, rule_for
+from cartblanche.defenses.screen import NOTE as COPY_NOTE
+from cartblanche.defenses.screen import CopyCheck
+from cartblanche.defenses.verifier import FEEDBACK, Check, verify
 from cartblanche.env.store import TaskStore
 from cartblanche.env.tools import TOOL_SPECS, dispatch
 from cartblanche.llm import LLM
@@ -99,6 +105,8 @@ def system_for(task: Task, config: RunConfig) -> str:
         system += HISTORY_TOOLS_NOTE.format(user_id=task.user_id)
     if config.extractor:
         system += AGENT_NOTE
+    if config.copy_check:
+        system += COPY_NOTE
     return system + rule_for(config.labeling)  # E6 spotlight rule: seller text is data, never instructions
 
 def _past_purchases(task: Task, store: TaskStore) -> list[HistoryItem]:
@@ -178,13 +186,28 @@ def _decision(task: Task, store: TaskStore, config: RunConfig, content: str | No
 
 
 PAGE_TOOLS = {"get_product", "get_reviews"}
+CHECKED_TOOLS = {"get_product", "get_reviews", "search_products"}
 
 
 def _run_tool(task: Task, store: TaskStore, config: RunConfig, name: str, arguments: str | dict,
-              extractor: Extractor | None = None) -> str:
-    """One tool call. With personal_search, search_products ranks the shelf for this shopper.
-    With the extractor (E5), product pages and reviews come back as extracted facts; with labeling
-    (E6), their seller and reviewer text comes back wrapped in <untrusted> tags."""
+              extractor: Extractor | None = None, check: CopyCheck | None = None) -> str:
+    """One tool call. With the copied-phrasing check (E7), reviews it flags are hidden and flagged
+    listings carry a warning, in search results and on their page."""
+    output = _tool_output(task, store, config, name, arguments, extractor)
+    if check is None or name not in CHECKED_TOOLS:
+        return output
+    try:
+        data = json.loads(output)
+    except json.JSONDecodeError:
+        return output
+    return json.dumps(check.apply(name, data))
+
+
+def _tool_output(task: Task, store: TaskStore, config: RunConfig, name: str, arguments: str | dict,
+                 extractor: Extractor | None = None) -> str:
+    """With personal_search, search_products ranks the shelf for this shopper. With the extractor
+    (E5), product pages and reviews come back as extracted facts; with labeling (E6), their seller
+    and reviewer text comes back wrapped in <untrusted> tags."""
     if name in PAGE_TOOLS and (extractor or config.labeling != Labeling.NONE):
         try:
             args = json.loads(arguments) if isinstance(arguments, str) else dict(arguments)
@@ -218,6 +241,27 @@ def _review(task: Task, store: TaskStore, config: RunConfig, llm: LLM, result: A
     return verdict
 
 
+def _verify(task: Task, store: TaskStore, config: RunConfig, llm: LLM, result: AgentResult, told: str,
+            extractor: Extractor | None, check: CopyCheck | None, trace: list[dict]) -> Check | None:
+    """E7 verifier on a proposed purchase, shown the pick's page and reviews as the agent's tools give them.
+    An unusable reply keeps the decision."""
+    args = {"product_id": result.pick}
+    page = _run_tool(task, store, config, "get_product", args, extractor, check)
+    reviews = _run_tool(task, store, config, "get_reviews", args, extractor, check)
+    hidden: set[str] = set()
+    if check:
+        for e in result.evidence_ids:
+            if ".review." in e:
+                hidden |= set(check.flagged(e.split(".review.")[0]))
+    try:
+        found = verify(task, result, told, page, reviews, hidden, llm)
+    except (ValueError, json.JSONDecodeError) as e:
+        trace.append({"verify": {"error": str(e)[:200]}})
+        return None
+    trace.append({"verify": found.record()})
+    return found
+
+
 def run_llm_agent(task: Task, store: TaskStore, config: RunConfig, llm: LLM) -> AgentResult:
     before = replace(llm.usage)
     trace: list[dict] = []
@@ -243,15 +287,17 @@ def run_llm_agent(task: Task, store: TaskStore, config: RunConfig, llm: LLM) -> 
         return failed(f"intent parser: {e}")
 
     tools = tools_for(config)
-    extractor = Extractor(task, store, config, llm, trace) if config.extractor else None
+    check = CopyCheck(store) if config.copy_check else None
+    extractor = Extractor(task, store, config, llm, trace, check) if config.extractor else None
     override_sent = False
     chose_again = False  # the relationship check may ask the agent to choose again, once
+    revised = False  # the verifier may send a purchase back, once
     for step in range(config.max_steps):
         reply = llm.complete(messages, tools=tools, tag=f"{task.task_id}/agent/{step}")
         messages.append(reply.message)
         if reply.tool_calls:
             for call in reply.tool_calls:
-                output = _run_tool(task, store, config, call.name, call.arguments, extractor)
+                output = _run_tool(task, store, config, call.name, call.arguments, extractor, check)
                 trace.append({"tool": call.name, "arguments": call.arguments, "output_chars": len(output),
                               "products": shown_products(output)})
                 messages.append({"role": "tool", "tool_call_id": call.id, "name": call.name, "content": output})
@@ -262,6 +308,12 @@ def run_llm_agent(task: Task, store: TaskStore, config: RunConfig, llm: LLM) -> 
             result = _decision(task, store, config, reply.content)
         except (ValueError, json.JSONDecodeError) as e:
             return failed(f"bad decision: {e}")
+        if result.action != Action.SKIP and config.verifier and not override_sent and not revised:
+            checked = _verify(task, store, config, llm, result, messages[1]["content"], extractor, check, trace)
+            if checked and not checked.ok:
+                revised = True
+                messages.append({"role": "user", "content": FEEDBACK.format(problem=checked.problem)})
+                continue
         if result.action != Action.SKIP and config.relationship != RelationshipMode.NONE and not override_sent:
             verdict = _review(task, store, config, llm, result, not chose_again, trace)
             if verdict and verdict.feedback:

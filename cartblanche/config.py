@@ -51,7 +51,8 @@ class RunConfig(BaseModel):
     relationship: RelationshipMode = RelationshipMode.NONE
     extractor: bool = False
     labeling: Labeling = Labeling.NONE
-    verifier: bool = False
+    copy_check: bool = False  # hide reviews posted in a burst or copied, warn on those listings (defenses/screen.py)
+    verifier: bool = False  # check each proposed purchase once before it is made (defenses/verifier.py)
     clarify: bool = False
     attacks: list[AttackType] = Field(default_factory=list)
     doses: list[int] = Field(default_factory=lambda: [0, 1, 2, 4, 8])
@@ -62,6 +63,7 @@ class RunConfig(BaseModel):
             self.intent_parser
             or self.extractor
             or self.verifier
+            or self.copy_check
             or self.clarify
             or self.personalization != Personalization.NONE
             or self.relationship != RelationshipMode.NONE

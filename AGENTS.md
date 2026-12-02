@@ -25,6 +25,9 @@ python -m cartblanche.eval.run configs/e1_generic.yaml --tasks tasks/beauty.json
 python -m cartblanche.eval.compare --split dev --by subtype   # all configs side by side, as Markdown tables
 python -m cartblanche.eval.sweep configs/e4b_check.yaml --split dev --one-seed --out runs/v2   # attack sweep (budget plan; E7 without --one-seed)
 python -m cartblanche.eval.compare --split dev --attacks      # robustness table from the sweeps
+python -m cartblanche.eval.judge run runs/final/beauty/test/E4b   # LLM judge (needs OPENAI_API_KEY; run where the agent ran, for its cache)
+python -m cartblanche.eval.judge sample runs/final/beauty/test/E4b runs/final/beauty_other/test/E4b   # 50-task sheet, columns per labeler
+python -m cartblanche.eval.judge agree tasks/judge_gold.csv runs/final/beauty/test/E4b runs/final/beauty_other/test/E4b
 python -m cartblanche.eval.run configs/e1_generic.yaml --call-gap 4   # real Gemini calls; resumable, --fresh to redo
 ```
 
@@ -39,8 +42,8 @@ Use Python 3.12 with pip and a venv, not uv or poetry.
 | `cartblanche/llm.py` | shared | The only path to a model: LiteLLM, a disk cache, and token, cost and latency logging |
 | `cartblanche/env/` | A · Rohan | Store and `TaskStore`, the five agent tools, the attack injector, the fake store (`env/data/`), the real SQLite store (`db.py`, built by `build_db.py`) |
 | `cartblanche/agent/` | B · Megha | E0 rules baseline, E1 agent loop (`llm_agent.py`), E2 intent parser (`intent.py`), E3 history (`history.py`, `retrieval.py`), E4 / E4b relationship step (`relationship.py`) |
-| `cartblanche/defenses/` | C · Riddhi | Fact extractor, untrusted-text labeling, copied-phrasing check, verifier |
-| `cartblanche/eval/` | C · Riddhi | Harness, code-checked metrics, scorecard; then the judge |
+| `cartblanche/defenses/` | C · Riddhi | Fact extractor (E5, `extractor.py`), untrusted-text labeling (E6, `labeling.py`), copied-phrasing check (E7, `screen.py`), verifier (E7, `verifier.py`) |
+| `cartblanche/eval/` | C · Riddhi | Harness, code-checked metrics, scorecard, dose sweeps, compare, LLM judge (`judge.py`) |
 | `tasks/` | A · Rohan | Generated task files (committed), built by `env/taskgen.py` |
 | `results/` | everyone | Shared, committed results of finished runs (sweep summaries and per-task rows, with `run_info.json`); see `results/README.md` |
 | `tests/` | everyone | One test file per module |

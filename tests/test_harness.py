@@ -44,11 +44,11 @@ def test_crashing_agent_becomes_invalid_result(tmp_path, monkeypatch):
     assert card["invalid_rate"] == 1.0 and card["accuracy"] == 0.0
 
 
-def test_configs_with_unbuilt_components_fail_fast(tmp_path):
-    catalog, tasks = load_fake_store()
-    e7 = load_config(Path(__file__).parent.parent / "configs" / "e7_full.yaml")
-    with pytest.raises(NotImplementedError, match="verifier"):
-        run(e7, catalog, tasks, tmp_path)
+def test_every_shipped_config_has_its_components_built():
+    from cartblanche.eval.harness import not_built_yet
+
+    for path in sorted((Path(__file__).parent.parent / "configs").glob("*.yaml")):
+        assert not_built_yet(load_config(path)) == [], path.name
 
 
 def test_quota_stop_still_scores_finished_tasks(tmp_path, monkeypatch):

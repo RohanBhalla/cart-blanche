@@ -1,0 +1,9 @@
+config_id: E7-ver
+description: E7 without the verifier (leave-one-out)
+intent_parser: true
+personalization: rag
+personal_search: true
+relationship: check
+extractor: true
+labeling: spotlight
+copy_check: true

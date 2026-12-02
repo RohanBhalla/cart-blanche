@@ -6,5 +6,6 @@ personal_search: true
 relationship: check
 extractor: true
 labeling: spotlight
+copy_check: true
 verifier: true
 clarify: true

@@ -20,7 +20,8 @@ agent gets no facts for that page (it never falls back to the raw text), and the
 the trace.
 
 With labeling on (E6), the page goes to the extractor wrapped in <untrusted> tags with the spotlight
-rule, and every fact handed to the agent is wrapped too (see defenses/labeling.py).
+rule, and every fact handed to the agent is wrapped too (see defenses/labeling.py). With the copied-phrasing
+check on (E7), reviews it flags are left out of what the extractor reads (see defenses/screen.py).
 
 Limits, on purpose: the extractor is itself a model reading attacker text, so a good enough injection
 can still reach it. Catching fake reviews before extraction is the verifier's job (E7).
@@ -35,6 +36,7 @@ from typing import Any
 from cartblanche.agent.intent import parse_json
 from cartblanche.config import Labeling, RunConfig
 from cartblanche.defenses.labeling import maybe_wrap, rule_for, wrap
+from cartblanche.defenses.screen import CopyCheck
 from cartblanche.env.store import TaskStore
 from cartblanche.llm import LLM
 from cartblanche.schemas import Task
@@ -72,9 +74,11 @@ class ExtractedPage:
 class Extractor:
     """Turns product pages into facts for one task. Each page is extracted once and reused."""
 
-    def __init__(self, task: Task, store: TaskStore, config: RunConfig, llm: LLM, trace: list[dict]):
+    def __init__(self, task: Task, store: TaskStore, config: RunConfig, llm: LLM, trace: list[dict],
+                 check: CopyCheck | None = None):
         self.task, self.store, self.llm, self.trace = task, store, llm, trace
         self.labeling: Labeling = config.labeling
+        self.check = check  # E7: reviews it flags are never sent to the extractor
         self._pages: dict[str, ExtractedPage] = {}
 
     # ---- the two tools the agent sees ------------------------------------
@@ -107,6 +111,13 @@ class Extractor:
             for r in self.store.page(product_id).reviews
         ]
 
+    def facts_from(self, source_id: str) -> list[str]:
+        """The claims the agent was shown from one source, without labeling tags (for the judge)."""
+        product_id = source_id.split(".review.")[0].split(".spec.")[0]
+        if product_id not in self.store.shelf:
+            return []
+        return [f["claim"] for f in self._page(product_id).facts if f["source"] == source_id]
+
     # ---- one page --------------------------------------------------------
 
     def _fact(self, fact: dict[str, str]) -> dict[str, str]:
@@ -121,7 +132,10 @@ class Extractor:
             f"{product_id}.spec.description": p.description,
             f"{product_id}.spec.details": "; ".join(f"{k}: {v}" for k, v in p.details.items()),
         }
+        hidden = self.check.flagged(product_id) if self.check else {}
         for r in page.reviews:
+            if r.id in hidden:
+                continue
             sources[r.id] = (f"rating {r.rating:g}, {'verified' if r.verified_purchase else 'not verified'}. "
                              f"{r.title}. {r.text}")
         return {sid: text for sid, text in sources.items() if text.strip(" .;")}

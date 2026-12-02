@@ -1,9 +1,10 @@
 config_id: E7
-description: E6 + verifier (full single-turn system)
+description: E6 + copied-phrasing check + verifier (full single-turn system)
 intent_parser: true
 personalization: rag
 personal_search: true
 relationship: check
 extractor: true
 labeling: spotlight
+copy_check: true
 verifier: true
