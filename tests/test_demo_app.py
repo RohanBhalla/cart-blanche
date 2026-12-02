@@ -73,3 +73,19 @@ def test_e8_offers_both_ways_to_answer_its_question(monkeypatch):
     at.run()
     assert not at.exception
     assert at.radio(key="e8_answer").options == ["I type the answer", "Simulated shopper (as in our runs)"]
+
+
+def test_attack_run_replaces_running_and_retries_a_stale_not_available(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    at = AppTest.from_file(str(ROOT / "demo" / "app.py"), default_timeout=300)
+    at.run()
+    at.multiselect(key="atk_versions").set_value(["E0 rules"])  # no model calls
+    task = at.selectbox(key="atk_task").value.split(":")[0]
+    stale = {("E0 rules", f"{task}-cp", 8): {"unavailable": True}}  # saved before the version was built
+    at.session_state["atk_out"] = stale
+    at.button(key="atk_run").click()
+    at.run()
+    assert not at.exception
+    captions = [c.value for c in at.caption]
+    assert not any("running..." in c or "Not available" in c for c in captions)
+    assert any(":green[held" in m.value or ":red[fooled" in m.value or ":gray[" in m.value for m in at.markdown)

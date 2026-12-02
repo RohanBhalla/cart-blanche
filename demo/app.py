@@ -640,17 +640,19 @@ else:
         row = st.columns([1.2, 4, 4])
         row[0].write(name)
         key = (name, variant.task_id, dose)
-        if run_attack_clicked and key not in saved_atk:
-            row[1].caption("running...")
+        status = row[1].empty()  # one slot, so "running..." is replaced by the result instead of staying above it
+        # a failed or "not available" result is not kept: Run tries it again (e.g. after a version was built)
+        if run_attack_clicked and ("attacked" not in saved_atk.get(key, {})):
+            status.caption("running...")
             try:
                 saved_atk[key] = run_attacked(catalog, VERSIONS[name], variant, dose)
             except Exception as e:  # show the failure in the cell instead of crashing the page
                 saved_atk[key] = {"error": repr(e)[:200]}
-            row[1].empty()
+            status.empty()
         if key in saved_atk:
             render_pair(row[1:], saved_atk[key])
         else:
-            row[1].caption("Press Run attack test")
+            status.caption("Press Run attack test")
 
     done = {name: saved_atk[(name, variant.task_id, dose)] for name in versions
             if "attacked" in saved_atk.get((name, variant.task_id, dose), {})}
