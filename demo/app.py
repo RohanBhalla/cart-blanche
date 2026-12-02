@@ -338,6 +338,8 @@ def shopper_options(task_id: str) -> list:  # noqa: D103
 
 def nice_label(n: int, o) -> str:
     """Shopper B's choice in plain words: what they like, how much they bought (no ID code)."""
+    if o.same_kind == 0:
+        return f"Shopper B{n + 1}: owns none of this kind · {o.purchases} past purchases"
     likes = f"likes {o.liked_brand}" if o.liked_brand else "no clear favorite brand"
     return f"Shopper B{n + 1}: {likes} · {o.purchases} past purchases, {o.same_kind} of this kind"
 
@@ -365,10 +367,11 @@ def show_answer(task, unchanged: bool, who: str) -> str | None:
 
 
 by_id = {t.task_id: t for t in tasks}
-# Default pair, found by running E3 on several requests and suggested shoppers (Dec 2): E3 picks Shopper A's real
-# purchase (Seven Potions beard oil) and, for a Leven Rose fan, a Leven Rose beard kit. Other pairs where E3's
-# picks differ: b0009 (B = AEZG2W4TRM..., likes Pantene) and b0034 (B = AGWRNYU6MR..., likes wet n wild).
-DEFAULT_PAIR = ("b0020", "AFVI4E7TR45DPA33Q76IZM4XNR4A")
+# Default pair, found by running E1, E3, E4b and E5 for both shoppers (Dec 2). Kept only pairs where E1 (no history)
+# gives both the same product, E3, E4b and E5 all give A their real purchase, and agree on a different product for B.
+# restock_001: E1 gives both Eucerin; E3-E5 give A their own lotion (Nubian Heritage) and B Jergens. Backups:
+# restock_007 (nail polish, B = AH3MUCGVVD...) and restock_013 (blush, B = AHWTTERG65...).
+DEFAULT_PAIR = ("restock_001", "AEVWJ4AZJF2I6WZ3KRAZOYHZIRAA")
 shoppers = {}  # who -> (task, right answer known)
 expected = {"A": None, "B": None}  # what the person expects for an edited request
 if same_request:
@@ -399,7 +402,9 @@ if same_request:
             task_b = for_shopper(task_a, b.user_id)
             st.markdown("**Shopper B**: same request, same shelf and date; only the history differs")
             show_history(task_b)
-            st.caption("No stored right answer for B (B never bought this). Compare the picks.")
+            st.caption("No stored right answer for B (B never bought this). Compare the picks."
+                       + (" B owns nothing of this kind, so there is nothing to restock or skip."
+                          if picked.subtype in ("duplicate", "restock", "override") else ""))
             shoppers["B"] = (task_b, False)
 else:
     defaults = {
