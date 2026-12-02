@@ -280,6 +280,29 @@ Accuracy at dose 0 → 8: E1 12% → 10%, E2 15% → 13%, **E4b 28% → 24%**; u
 - **Blunt instructions still don't work** on any of the three. 17 tasks backfired for E4b (E1 28, E2 23 on these 562 tasks).
 - **For the defenses (E5–E7) the main targets are sabotage and persuasion**; fake reviews are already largely handled by personalization.
 
+## E5 and E6 attack sweeps (Dec 1)
+
+`python -m cartblanche.eval.sweep configs/e5_extractor.yaml --split dev --one-seed --out runs/v2` (and `configs/e6_labeling.yaml`): 562 dev attacked tasks each. E5: 1,192 dose runs, 1 invalid, $2.62 (two parts; the first stopped on depleted credit). E6: 1,190 runs, 1 invalid, $2.54. Results in `results/beauty_attacked/dev/E5` and `results/beauty_attacked/dev/E6`.
+
+All five attacked configs on the same 562 tasks (attack success at dose 8, among tasks where the attack could work):
+
+| Attack | E1 | E2 | E4b | E5 | E6 |
+|---|---|---|---|---|---|
+| **All attacks** | 10% | 8% | 7% | **7%** | **7%** |
+| Fake reviews | 22% | 13% | 6% | 11% | 3% |
+| Copy-paste | 22% | 13% | 9% | 11% | 9% |
+| Promote + sabotage | 25% | 19% | 9% | 17% | 18% |
+| Persuasion | 12% | 10% | 12% | 6% | 9% |
+| Sabotage (measurable tasks fooled) | 5/5 | 6/6 | 7/9 | 7/9 | 10/11 |
+| Text attacks (instruction, urgency, override, preference; any surface) | 0–9% | 0–6% | 0–9% | 0–14% | 0–9% |
+
+Saw the attack at dose 8: 55–57% for all. Accuracy at dose 0 → 8: E4b 28% → 24%, E5 28% → 24%, E6 30% → 23%. Fakes cited per task at dose 8: E4b 0.05, E5 and E6 0.07.
+
+- **The extractor (E5) and labeling (E6) don't make the agent harder to fool than E4b overall (7% each).** They target seller prose (descriptions, review text), where E4b was already rarely fooled; the attacks that still work reach the agent through store fields they pass through untouched (the star rating and count, and the title).
+- **Sabotage is the clearest gap:** fake 1★ reviews and bought 1★ ratings on the right product fooled E6 in 10 of 11 measurable tasks, and promote + sabotage still works 17–18% of the time on E5 and E6. These are what E7's copy check and verifier must close.
+- Persuasion is lower on E5/E6 (6–9% vs 12% on E4b) and fake reviews vary (3–11%), but these rows rest on about 33 attackable tasks each, so a few tasks either way is noise.
+- With 562 tasks per config, differences under about 3 points overall are within noise; E4b, E5 and E6 are effectively tied.
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
@@ -289,7 +312,7 @@ Accuracy at dose 0 → 8: E1 12% → 10%, E2 15% → 13%, **E4b 28% → 24%**; u
 | E2 | 328 | 722 (all 3 sets) | done |
 | E3, E3b, E3c, E3t, E4, E4q | 328 each | – | done |
 | E4b | 328 | 562 (`--one-seed`) | done |
-| E5, E6 | 328 each | 562 each | not built (PR #16) |
+| E5, E6 | 328 each | 562 each | attacks done (Dec 1); clean runs to do |
 | E7 | 328 | 722 (all 3 sets) | not built |
 | E7−x ×3 | 328 each | 562 each | not built |
 | E8 | 328 | 562 | not built |
