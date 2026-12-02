@@ -42,3 +42,23 @@ def test_same_request_two_shoppers_mode(monkeypatch):
     shown = " ".join(m.value for m in at.markdown)
     assert "same pick" in shown  # E0 ignores history, so both shoppers get the same pick
     assert any("no known right answer" in m.value for m in at.markdown)
+
+
+def test_an_edited_request_is_marked_against_what_the_person_expects(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    at = AppTest.from_file(str(ROOT / "demo" / "app.py"), default_timeout=300)
+    at.run()
+    at.radio(key="mode").set_value("Two different requests")
+    at.run()
+    box = next(t for t in at.text_area if t.key and t.key.startswith("req_A_"))
+    box.set_value(box.value + ", because my previous one broke")
+    at.run()
+    expect = next(s for s in at.selectbox if s.key and s.key.startswith("exp_A_"))
+    expect.set_value("BUY")
+    for c in at.checkbox:
+        c.set_value(c.label == "E0 rules")  # no model calls
+    next(b for b in at.button if b.label == "Run").click()
+    at.run()
+    assert not at.exception
+    shown = " ".join(m.value for m in at.markdown)
+    assert "set what should happen to check" not in shown  # Shopper A's edited request got marked

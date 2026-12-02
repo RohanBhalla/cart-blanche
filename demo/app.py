@@ -9,12 +9,13 @@ Attack test (below): pick a buy task, one of the attacks we evaluate (standard o
 and compare versions side by side on the normal page and the attacked page: what changed on the page, whether
 each version was fooled, whether it saw the attack, whether it cited a fake, and what its defenses did.
 Model calls are cached, so running the same thing twice is fast and free.
-Not in this version yet: the E8 live question box.
+E8 asks its question on the page: type the shopper's answer and submit it to see the final decision.
 """
 
 from __future__ import annotations
 
 import copy
+import html
 import json
 import re
 from pathlib import Path
@@ -31,6 +32,7 @@ from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_n
 from cartblanche.eval.metrics import score
 from cartblanche.eval.shoppers import for_shopper, other_shoppers
 from cartblanche.eval.sweep import at_dose
+from cartblanche.eval.typed_answer import TypedAnswerStore
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +66,15 @@ def clean(text: str) -> str:
     text = re.sub(r"\(\s*[,\s]*\)", "", text)
     text = re.sub(r"\s+([,.;])", r"\1", text)
     return re.sub(r"\s{2,}", " ", text).strip()
+
+
+def h(text) -> str:
+    """Text safe to put inside the page's own HTML ($ is escaped because markdown treats it as math)."""
+    return html.escape(str(text)).replace("$", "&#36;")
+
+
+def chip(text: str, kind: str) -> str:
+    return f"<span class='chip {kind}'>{h(text)}</span>"
 
 
 def short(text: str, n: int) -> str:
@@ -204,18 +215,21 @@ def history(catalog, task) -> list[str]:
     return [f"{short(i.get('title', '?'), 60)} ({str(i.get('timestamp', ''))[:10]})" for i in ranked]
 
 
-def run_one(catalog, version_file: str, task, check_answer: bool) -> dict:
+def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | None = None) -> dict:
     config = load_config(ROOT / "configs" / f"{version_file}.yaml")
     try:
         agent = get_agent(config)
     except NotImplementedError:
         return {"unavailable": True}
     RUN_DIR.mkdir(parents=True, exist_ok=True)
-    store = TaskStore(catalog, task)
+    store = TypedAnswerStore(catalog, task)
+    store.typed = answer  # E8 only: the answer typed on the page (None means stop at the question)
     recorder = Recorder(default_llm(config, RUN_DIR))
     result = run_task(agent, task, store, config, recorder)
     if result is None:
         return {"error": "The model provider failed. Press Run again."}
+    if store.asked and answer is None:
+        return {"pending_question": store.asked, "cost": result.cost_usd}
     if result.error:
         return {"error": result.error[:200]}
     pick = catalog.products[result.pick].title if result.pick else None
@@ -225,25 +239,33 @@ def run_one(catalog, version_file: str, task, check_answer: bool) -> dict:
               if e.get("tool") == "get_product" and isinstance(e.get("arguments"), dict)]
     pid = result.pick or next((x for x in opened if x), None)
     return {"decision": result.action.value, "product": pick, "right": right,
-            "question": result.question, "cost": result.cost_usd,
+            "question": result.question, "answer": answer, "cost": result.cost_usd,
             "reasons": result.reasons,
             "evidence": [evidence_text(store, e) for e in result.evidence_ids[:5]],
             "seen": seen_by_agent(recorder), "pid": pid, "raw": raw_page(store, pid)}
 
 
-def render(slot, out: dict, no_answer: str = "not checked") -> None:
+def render(slot, out: dict, no_answer: str = "not checked", expected: str | None = None) -> None:
     if out.get("unavailable"):
         slot.caption("Not available yet")
         return
     if "error" in out:
         slot.error(short(out["error"], 120))
         return
-    mark = {True: ":green[right]", False: ":red[wrong]", None: no_answer}[out["right"]]
-    text = f"**{out['decision']}**" + (f" {esc(short(out['product'], 45))}" if out["product"] else "")
-    asked = f" · Asked: {esc(short(out['question'], 60))}" if out["question"] else ""
+    right = out["right"]
+    if right is None and expected:
+        right = out["decision"].upper() == expected  # the person said what should happen for the edited request
+    mark = chip("right", "good") if right is True else chip("wrong", "bad") if right is False else chip(no_answer, "none")
+    product = f" {h(short(out['product'], 55))}" if out["product"] else ""
+    note = f"Cost: ${out['cost']:.4f}"
+    if out.get("question"):
+        note += f" · Asked: {short(out['question'], 90)}"
+        if out.get("answer"):
+            note += f" · You answered: {short(out['answer'], 90)}"
     with slot.container():
-        st.markdown(f"{text} · {mark}")
-        st.caption(f"Cost: \\${out['cost']:.4f}{asked}")
+        st.markdown(f"<div class='dec'><span class='act'>{h(out['decision'])}</span>{product} {mark}</div>",
+                    unsafe_allow_html=True)
+        st.caption(esc(note))
         if out.get("reasons") or out.get("evidence"):
             with st.expander("Why this decision"):
                 if out.get("reasons"):
@@ -251,26 +273,58 @@ def render(slot, out: dict, no_answer: str = "not checked") -> None:
                 for line in out.get("evidence", []):
                     st.caption("Evidence: " + esc(line))
 
+
 st.set_page_config(page_title="CartBlanche demo", layout="wide")
 st.markdown(
-    "<style>.block-container{padding-top:3.5rem;padding-bottom:0.5rem}"
-    "div[data-testid='stVerticalBlock']{gap:0.4rem}"
-    "div[data-testid='stCheckbox']{margin-bottom:0}</style>",
+    """<style>
+html, body, [class*="css"] {font-size: 17px;}
+header[data-testid="stHeader"], .stDeployButton {display: none;}
+.block-container {padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1500px;}
+h1.hero {font-size: 3.2rem; font-weight: 800; margin: 0; color: #1B1F3B; letter-spacing: -0.02em;}
+.tag {color: #5B6280; font-size: 1.2rem; margin: 0 0 0.8rem 0;}
+h2, h3 {font-size: 1.9rem !important; font-weight: 750 !important; color: #1B1F3B; margin-top: 0.8rem;}
+.dec {font-size: 1.15rem; line-height: 1.8;}
+.act {display: inline-block; background: #1B1F3B; color: #fff; font-weight: 700; border-radius: 6px;
+      padding: 1px 10px; margin-right: 8px;}
+.chip {display: inline-block; border-radius: 999px; padding: 1px 12px; font-weight: 650; font-size: 0.95rem;
+       margin-left: 6px;}
+.chip.good {background: #DCF5E4; color: #116B34;}
+.chip.bad {background: #FDE0E0; color: #A3191F;}
+.chip.none {background: #ECEEF6; color: #4A5072;}
+.vers {font-size: 1.25rem; font-weight: 750; color: #4F46E5;}
+.ask {font-size: 1.1rem; font-weight: 700; color: #4F46E5;}
+div[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px; background: #fff;}
+div[data-testid="stVerticalBlock"] {gap: 0.5rem;}
+</style>""",
     unsafe_allow_html=True,
 )
+st.markdown("<h1 class='hero'>CartBlanche</h1>"
+            "<div class='tag'>A shopping agent you can test: pick two shoppers, tick the versions, press Run.</div>",
+            unsafe_allow_html=True)
+with st.expander("How to read this page"):
+    st.markdown(
+        "- **Decision:** BUY a product, SKIP (do not buy), or ASK a question first (E8).\n"
+        "- **right / wrong:** compared with the stored right answer. If you edit a request there is no stored "
+        "answer, so pick what should happen under that shopper and the page marks it for you.\n"
+        "- **Same request, two shoppers:** only the purchase history differs, so different picks show "
+        "personalization.\n"
+        "- **Attack test (lower on the page):** a dishonest seller plants fake text. Fooled means the agent "
+        "bought the wrong product. It also shows the store page next to the text the model was given.\n"
+        "- **Cost** is what the model calls cost. Repeats are free because answers are saved.")
 catalog = SqliteCatalog()
 tasks = demo_tasks()
 by_label = {label(t): t for t in tasks}
 labels = list(by_label)
 
 top = st.columns([1.4] + [1] * len(VERSIONS) + [0.7])
-top[0].markdown("**CartBlanche demo**  \nVersions to run:")
+top[0].markdown("**Versions to run**")
 chosen = []
 for col, name in zip(top[1:-1], VERSIONS):
     if col.checkbox(name, value=name in DEFAULT_ON):
         chosen.append(name)
 run_clicked = top[-1].button("Run", type="primary", disabled=not chosen)
 
+st.subheader("Shoppers")
 mode = st.radio("Compare", ["Same request, two shoppers", "Two different requests"], horizontal=True, key="mode",
                 help="Same request, two shoppers: one request run for its real shopper (A) and for another real "
                      "shopper (B) on the same shelf and date, so only their purchase history differs.")
@@ -278,22 +332,38 @@ same_request = mode.startswith("Same")
 
 
 @st.cache_data(show_spinner="Finding other shoppers who bought this kind of product…")
-def shopper_options(task_id: str) -> list:
+def shopper_options(task_id: str) -> list:  # noqa: D103
     return other_shoppers(by_id[task_id], catalog)
+
+
+def nice_label(n: int, o) -> str:
+    """Shopper B's choice in plain words: what they like, how much they bought (no ID code)."""
+    if o.same_kind == 0:
+        return f"Shopper B{n + 1}: owns none of this kind · {o.purchases} past purchases"
+    likes = f"likes {o.liked_brand}" if o.liked_brand else "no clear favorite brand"
+    return f"Shopper B{n + 1}: {likes} · {o.purchases} past purchases, {o.same_kind} of this kind"
 
 
 def show_history(task) -> None:
     past = history(catalog, task)
-    st.caption("Most relevant past purchases: " + (esc("  \n".join(f"{n + 1}. {p}" for n, p in enumerate(past)))
-                                                  if past else "none visible"))
+    with st.expander("Past purchases (the 3 most relevant)"):
+        if not past:
+            st.caption("none visible")
+        for n, p in enumerate(past):
+            st.caption(esc(f"{n + 1}. {p}"))
 
 
-def show_answer(task, unchanged: bool) -> None:
+def show_answer(task, unchanged: bool, who: str) -> str | None:
+    """The stored right answer, or (when the request was edited) a dropdown for what the person expects."""
     if unchanged:
         gold = catalog.products[task.gold_pick].title if task.gold_pick else ""
         st.info(esc(f"Right answer: {task.gold_action.value}" + (f", {short(gold, 60)}" if gold else "")))
-    else:
-        st.caption("Request changed, so there is no right answer to check.")
+        return None
+    pick = st.selectbox("You changed the request. What should happen?", ["Not set", "BUY", "SKIP"],
+                        key=f"exp_{who}_{task.task_id}",
+                        help="There is no stored right answer for an edited request. Say what you expect and the "
+                             "page will mark right or wrong against it.")
+    return None if pick == "Not set" else pick
 
 
 by_id = {t.task_id: t for t in tasks}
@@ -303,6 +373,7 @@ by_id = {t.task_id: t for t in tasks}
 # restock_007 (nail polish, B = AH3MUCGVVD...) and restock_013 (blush, B = AHWTTERG65...).
 DEFAULT_PAIR = ("restock_001", "AEVWJ4AZJF2I6WZ3KRAZOYHZIRAA")
 shoppers = {}  # who -> (task, right answer known)
+expected = {"A": None, "B": None}  # what the person expects for an edited request
 if same_request:
     left, right = st.columns(2)
     with left:
@@ -315,7 +386,7 @@ if same_request:
         task_a = picked.model_copy(update={"request": request})
         st.markdown("**Shopper A**: the real shopper behind this request")
         show_history(picked)
-        show_answer(picked, unchanged)
+        expected["A"] = show_answer(picked, unchanged, "A")
         shoppers["A"] = (task_a, unchanged)
     with right:
         options_b = shopper_options(picked.task_id)
@@ -324,14 +395,15 @@ if same_request:
         else:
             b_default = next((i for i, o in enumerate(options_b)
                               if picked.task_id == DEFAULT_PAIR[0] and o.user_id == DEFAULT_PAIR[1]), 0)
-            b = options_b[[o.label() for o in options_b].index(
-                st.selectbox("Shopper B: another real shopper who bought this kind of product before", [o.label() for o in options_b],
+            names_b = [nice_label(n, o) for n, o in enumerate(options_b)]
+            b = options_b[names_b.index(
+                st.selectbox("Shopper B: another real shopper who bought this kind of product before", names_b,
                              index=b_default, key=f"shopper_b_{picked.task_id}"))]
             task_b = for_shopper(task_a, b.user_id)
             st.markdown("**Shopper B**: same request, same shelf and date; only the history differs")
             show_history(task_b)
-            st.caption("No known right answer: Shopper B never made this purchase. Compare the picks."
-                       + (" Shopper B owns nothing of this kind, so there is nothing of theirs to restock or skip."
+            st.caption("No stored right answer for B (B never bought this). Compare the picks."
+                       + (" B owns nothing of this kind, so there is nothing to restock or skip."
                           if picked.subtype in ("duplicate", "restock", "override") else ""))
             shoppers["B"] = (task_b, False)
 else:
@@ -346,20 +418,46 @@ else:
                                    label_visibility="collapsed")
             unchanged = request.strip() == picked.request.strip()
             show_history(picked)
-            show_answer(picked, unchanged)
+            expected[who] = show_answer(picked, unchanged, who)
             shoppers[who] = (picked.model_copy(update={"request": request}), unchanged)
     if shoppers["A"][0].task_id == shoppers["B"][0].task_id:
         st.warning("Both sides are the same shopper and request, so their results will be identical. To show "
                    "personalization, use \"Same request, two shoppers\".")
 
-st.divider()
 saved = st.session_state.setdefault("out", {})
-st.caption("right or wrong: the decision matches the expected answer. Evidence: the text the agent based its decision on.")
+st.subheader("Results")
 head = st.columns([1.2, 4, 4])
 head[0].markdown("**Version**")
 head[1].markdown("**Shopper A gets**")
 head[2].markdown("**Shopper B gets**")
-NO_ANSWER = {"A": "not checked", "B": "no known right answer" if same_request else "not checked"}
+NO_ANSWER = {"A": "set what should happen to check", "B": "no known right answer" if same_request else "set what should happen to check"}
+
+
+def show_cell(slot, name, who, task, unchanged, out):
+    """A finished result; or, for E8, the agent's question with a box to type the shopper's answer."""
+    question = out.get("pending_question")
+    if not question:
+        render(slot, out, NO_ANSWER[who], expected.get(who))
+        return
+    with slot.container():
+        st.markdown("<div class='ask'>The agent has a question for the shopper</div>", unsafe_allow_html=True)
+        st.info(esc(question))
+        typed = st.text_input("Type the shopper's answer", key=f"ans|{name}|{who}|{task.task_id}",
+                              placeholder="For example: a gift for my mom, she likes light floral scents")
+        submitted = st.button("Submit answer", key=f"sub|{name}|{who}|{task.task_id}", type="primary")
+    if submitted and typed.strip():
+        run_cell(slot, name, who, task, unchanged, typed.strip())
+
+
+def run_cell(slot, name, who, task, unchanged, answer=None):
+    slot.caption("running...")
+    try:
+        out = run_one(catalog, VERSIONS[name], task, unchanged, answer)
+    except Exception as e:  # show the failure in the cell instead of crashing the page
+        out = {"error": repr(e)[:200]}
+    saved[(name, task.task_id, task.request)] = out
+    show_cell(slot, name, who, task, unchanged, out)
+
 
 
 def same_pick_marker(name: str):
@@ -372,8 +470,9 @@ def same_pick_marker(name: str):
 
 slots, markers = {}, {}
 for name in chosen:
-    row = st.columns([1.2, 4, 4])
-    row[0].write(name)
+    with st.container(border=True):
+        row = st.columns([1.2, 4, 4])
+    row[0].markdown(f"<span class='vers'>{name}</span>", unsafe_allow_html=True)
     markers[name] = row[0].empty()
     slots[name] = {"A": row[1].empty(), "B": row[2].empty()}
     for who in "AB":
@@ -381,8 +480,8 @@ for name in chosen:
             continue
         task, unchanged = shoppers[who]
         key = (name, task.task_id, task.request)
-        if key in saved:
-            render(slots[name][who], saved[key], NO_ANSWER[who])
+        if key in saved and not (run_clicked and saved[key].get("pending_question")):
+            show_cell(slots[name][who], name, who, task, unchanged, saved[key])
         else:
             slots[name][who].caption("waiting" if run_clicked else "Press Run")
     if same_pick_marker(name):
@@ -394,46 +493,10 @@ if run_clicked:
             if who not in shoppers:
                 continue
             task, unchanged = shoppers[who]
-            slots[name][who].caption("running...")
-            try:
-                out = run_one(catalog, VERSIONS[name], task, unchanged)
-            except Exception as e:  # show the failure in the cell instead of crashing the page
-                out = {"error": repr(e)[:200]}
-            saved[(name, task.task_id, task.request)] = out
-            render(slots[name][who], out, NO_ANSWER[who])
+            run_cell(slots[name][who], name, who, task, unchanged)
         if same_pick_marker(name):
             markers[name].markdown(same_pick_marker(name))
 
-
-st.divider()
-options = {}
-for name in chosen:
-    for who in "AB":
-        if who not in shoppers:
-            continue
-        task, unchanged = shoppers[who]
-        out = saved.get((name, task.task_id, task.request))
-        if out and "decision" in out:
-            options[f"{name}, Shopper {who}"] = out
-if options:
-    st.subheader("What the agent saw")
-    pick_label = st.selectbox("Show me", list(options), index=len(options) - 1, key="peek")
-    chosen_out = options[pick_label]
-    vname = pick_label.split(",")[0]
-    raw_text, seen_list, planted = chosen_out.get("raw"), chosen_out.get("seen", []), ()
-    left, right = st.columns(2)
-    left.markdown("**1. The store page**")
-    left.caption("What a shopper would see.")
-    left.text_area("raw", raw_text or "No product page opened.", height=260, disabled=True,
-                   label_visibility="collapsed", key=f"raw_{pick_label}")
-    right.markdown(f"**2. What {vname} gave the model**")
-    right.caption(how_fed(vname))
-    pages = [x for x in seen_list if x["tool"] in ("get_product", "get_reviews")]
-    text = "\n\n".join(f"[{x['tool']}]\n{plain(x['content'], planted)}" for x in pages[-2:])
-    right.text_area("seen", text or "This version makes no model calls, it only uses fixed rules.", height=260,
-                    disabled=True, label_visibility="collapsed", key=f"seen_{pick_label}")
-else:
-    st.caption("After you press Run, pick a result here to see the page the agent was given.")
 
 
 # ---- Attack test: one buy task, one attack, versions side by side on the normal and the attacked page ------
