@@ -315,6 +315,27 @@ Saw the attack at dose 8: 55–57% for all. Accuracy at dose 0 → 8: E4b 28% �
 - Persuasion is lower on E5/E6 (6–9% vs 12% on E4b) and fake reviews vary (3–11%), but these rows rest on about 33 attackable tasks each, so a few tasks either way is noise.
 - With 562 tasks per config, differences under about 3 points overall are within noise; E4b, E5 and E6 are effectively tied.
 
+## E7 attack sweep (Dec 2)
+
+E7 = E6 + copy check + verifier, on the 722 dev attacked tasks with all 3 seeds (the budget plan's one exception), $3.03, 6 of 1,508 runs invalid. Results in `results/beauty_attacked/dev/E7/`. Compared on the same 562 tasks the one-seed configs ran (attack success at dose 8, among tasks where the agent didn't pick the target without the attack):
+
+| Attack | E4b | E5 | E6 | E7 |
+|---|---|---|---|---|
+| All | 7% | 7% | 7% | **5%** (24/468) |
+| Fake reviews | 6% | 11% | 3% | 3% |
+| Copy-paste | 9% | 11% | 9% | 3% |
+| Persuasion | 12% | 6% | 9% | 6% |
+| Planted preference, title | 9% | 14% | 9% | 0% |
+| Sabotage | 78% (7/9) | 78% | 91% (10/11) | 64% (7/11) |
+| Promote + sabotage | 9% | 17% | 18% | 11% |
+| Accuracy, clean page | 28% | 28% | 30% | 35% |
+
+- E7 is the first config to move the attack number below E4b's 7%. The copy check does what it was built for (copy-paste 3%); the verifier ran on 721 of 722 dose-8 decisions and sent 53 back.
+- Sabotage is still the weak spot, though lower than every earlier config: fake 1-star complaints about the right product look like a real bad batch.
+- The extra checks don't cost accuracy: 35% on clean pages vs 28–30%.
+- Samples per attack type are small (about 35 tasks; sabotage 11), so one or two tasks move a row by several points.
+- These are the standard attacks, which the copy check was designed around. The held-out sweep (patient fakes, new wording) is the honest estimate and is still to run (~$3).
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
