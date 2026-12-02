@@ -331,7 +331,7 @@ Saw the attack at dose 8: 55–57% for all. Accuracy at dose 0 → 8: E4b 28% �
 
 Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split dev --one-seed --out runs/v2` (drop `--one-seed` for E7). One config at a time: check and analyze before the next.
 
-## To do: demo personalization (Dec 1)
+## Demo personalization (Dec 1; points 1–6 done Dec 2 in #25)
 
 The demo's two shoppers each pick a whole task, so choosing the same task twice shows the same person twice (same history, same answer, cached result), and there is no way to show **the same request from two different shoppers**, which is what demonstrates personalization. The data supports it: for b0001 ("a shampoo for oily hair under $30", Dec 2022), 495 other shoppers bought 2+ shampoos before that date, liking different brands. Changes:
 

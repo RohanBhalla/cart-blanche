@@ -29,6 +29,7 @@ from cartblanche.eval.harness import default_llm, get_agent, run_task
 from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_notes, describe_dose, load_attacks,
                                           outcome, page_changes, saw)
 from cartblanche.eval.metrics import score
+from cartblanche.eval.shoppers import for_shopper, other_shoppers
 from cartblanche.eval.sweep import at_dose
 
 load_dotenv()
@@ -230,14 +231,14 @@ def run_one(catalog, version_file: str, task, check_answer: bool) -> dict:
             "seen": seen_by_agent(recorder), "pid": pid, "raw": raw_page(store, pid)}
 
 
-def render(slot, out: dict) -> None:
+def render(slot, out: dict, no_answer: str = "not checked") -> None:
     if out.get("unavailable"):
         slot.caption("Not available yet")
         return
     if "error" in out:
         slot.error(short(out["error"], 120))
         return
-    mark = {True: ":green[right]", False: ":red[wrong]", None: "not checked"}[out["right"]]
+    mark = {True: ":green[right]", False: ":red[wrong]", None: no_answer}[out["right"]]
     text = f"**{out['decision']}**" + (f" {esc(short(out['product'], 45))}" if out["product"] else "")
     asked = f" · Asked: {esc(short(out['question'], 60))}" if out["question"] else ""
     with slot.container():
@@ -270,26 +271,76 @@ for col, name in zip(top[1:-1], VERSIONS):
         chosen.append(name)
 run_clicked = top[-1].button("Run", type="primary", disabled=not chosen)
 
-defaults = {
-    "A": next((i for i, t in enumerate(tasks) if t.subtype == "duplicate"), 0),
-    "B": next((i for i, t in enumerate(tasks) if t.type == "buy"), 1),
-}
-shoppers = {}
-for col, who in zip(st.columns(2), ("A", "B")):
-    with col:
-        picked = by_label[st.selectbox(f"Shopper {who}", labels, index=defaults[who], key=f"task_{who}")]
-        request = st.text_area("Request", value=picked.request, key=f"req_{who}_{picked.task_id}", height=68,
+mode = st.radio("Compare", ["Same request, two shoppers", "Two different requests"], horizontal=True, key="mode",
+                help="Same request, two shoppers: one request run for its real shopper (A) and for another real "
+                     "shopper (B) on the same shelf and date, so only their purchase history differs.")
+same_request = mode.startswith("Same")
+
+
+@st.cache_data(show_spinner="Finding other shoppers who bought this kind of product…")
+def shopper_options(task_id: str) -> list:
+    return other_shoppers(by_id[task_id], catalog)
+
+
+def show_history(task) -> None:
+    past = history(catalog, task)
+    st.caption("Most relevant past purchases: " + (esc("  \n".join(f"{n + 1}. {p}" for n, p in enumerate(past)))
+                                                  if past else "none visible"))
+
+
+def show_answer(task, unchanged: bool) -> None:
+    if unchanged:
+        gold = catalog.products[task.gold_pick].title if task.gold_pick else ""
+        st.info(esc(f"Right answer: {task.gold_action.value}" + (f", {short(gold, 60)}" if gold else "")))
+    else:
+        st.caption("Request changed, so there is no right answer to check.")
+
+
+by_id = {t.task_id: t for t in tasks}
+shoppers = {}  # who -> (task, right answer known)
+if same_request:
+    left, right = st.columns(2)
+    with left:
+        default = next((i for i, t in enumerate(tasks) if t.type == "buy"), 0)
+        picked = by_label[st.selectbox("Request (its real shopper is A)", labels, index=default, key="task_same")]
+        request = st.text_area("Request", value=picked.request, key=f"req_same_{picked.task_id}", height=68,
                                label_visibility="collapsed")
         unchanged = request.strip() == picked.request.strip()
-        task = picked.model_copy(update={"request": request})
-        past = history(catalog, picked)
-        st.caption("Most relevant past purchases: " + (esc("  \n".join(f"{n + 1}. {p}" for n, p in enumerate(past))) if past else "none visible"))
-        if unchanged:
-            gold = catalog.products[picked.gold_pick].title if picked.gold_pick else ""
-            st.info(esc(f"Right answer: {picked.gold_action.value}" + (f", {short(gold, 60)}" if gold else "")))
+        task_a = picked.model_copy(update={"request": request})
+        st.markdown("**Shopper A**: the real shopper behind this request")
+        show_history(picked)
+        show_answer(picked, unchanged)
+        shoppers["A"] = (task_a, unchanged)
+    with right:
+        options_b = shopper_options(picked.task_id)
+        if not options_b:
+            st.caption("No other shopper bought this kind of product before this date.")
         else:
-            st.caption("Request changed, so there is no right answer to check.")
-        shoppers[who] = (task, unchanged)
+            b = options_b[[o.label() for o in options_b].index(
+                st.selectbox("Shopper B: another real shopper who bought this kind of product before", [o.label() for o in options_b],
+                             key=f"shopper_b_{picked.task_id}"))]
+            task_b = for_shopper(task_a, b.user_id)
+            st.markdown("**Shopper B**: same request, same shelf and date; only the history differs")
+            show_history(task_b)
+            st.caption("No known right answer: Shopper B never made this purchase. Compare the picks.")
+            shoppers["B"] = (task_b, False)
+else:
+    defaults = {
+        "A": next((i for i, t in enumerate(tasks) if t.subtype == "duplicate"), 0),
+        "B": next((i for i, t in enumerate(tasks) if t.type == "buy"), 1),
+    }
+    for col, who in zip(st.columns(2), ("A", "B")):
+        with col:
+            picked = by_label[st.selectbox(f"Shopper {who}", labels, index=defaults[who], key=f"task_{who}")]
+            request = st.text_area("Request", value=picked.request, key=f"req_{who}_{picked.task_id}", height=68,
+                                   label_visibility="collapsed")
+            unchanged = request.strip() == picked.request.strip()
+            show_history(picked)
+            show_answer(picked, unchanged)
+            shoppers[who] = (picked.model_copy(update={"request": request}), unchanged)
+    if shoppers["A"][0].task_id == shoppers["B"][0].task_id:
+        st.warning("Both sides are the same shopper and request, so their results will be identical. To show "
+                   "personalization, use \"Same request, two shoppers\".")
 
 st.divider()
 saved = st.session_state.setdefault("out", {})
@@ -298,22 +349,40 @@ head = st.columns([1.2, 4, 4])
 head[0].markdown("**Version**")
 head[1].markdown("**Shopper A gets**")
 head[2].markdown("**Shopper B gets**")
-slots = {}
+NO_ANSWER = {"A": "not checked", "B": "no known right answer" if same_request else "not checked"}
+
+
+def same_pick_marker(name: str):
+    outs = [saved.get((name, shoppers[w][0].task_id, shoppers[w][0].request)) for w in "AB" if w in shoppers]
+    if len(outs) == 2 and all(o and "decision" in o for o in outs):
+        a, b = ((o["decision"], o["product"]) for o in outs)
+        return ":gray[same pick]" if a == b else ":blue[different pick]"
+    return None
+
+
+slots, markers = {}, {}
 for name in chosen:
     row = st.columns([1.2, 4, 4])
     row[0].write(name)
+    markers[name] = row[0].empty()
     slots[name] = {"A": row[1].empty(), "B": row[2].empty()}
     for who in "AB":
+        if who not in shoppers:
+            continue
         task, unchanged = shoppers[who]
         key = (name, task.task_id, task.request)
         if key in saved:
-            render(slots[name][who], saved[key])
+            render(slots[name][who], saved[key], NO_ANSWER[who])
         else:
             slots[name][who].caption("waiting" if run_clicked else "Press Run")
+    if same_pick_marker(name):
+        markers[name].markdown(same_pick_marker(name))
 
 if run_clicked:
     for name in chosen:
         for who in "AB":
+            if who not in shoppers:
+                continue
             task, unchanged = shoppers[who]
             slots[name][who].caption("running...")
             try:
@@ -321,13 +390,17 @@ if run_clicked:
             except Exception as e:  # show the failure in the cell instead of crashing the page
                 out = {"error": repr(e)[:200]}
             saved[(name, task.task_id, task.request)] = out
-            render(slots[name][who], out)
+            render(slots[name][who], out, NO_ANSWER[who])
+        if same_pick_marker(name):
+            markers[name].markdown(same_pick_marker(name))
 
 
 st.divider()
 options = {}
 for name in chosen:
     for who in "AB":
+        if who not in shoppers:
+            continue
         task, unchanged = shoppers[who]
         out = saved.get((name, task.task_id, task.request))
         if out and "decision" in out:
