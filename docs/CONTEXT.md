@@ -297,6 +297,17 @@ Accuracy at dose 0 → 8: E1 12% → 10%, E2 15% → 13%, **E4b 28% → 24%**; u
 
 Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split dev --one-seed --out runs/v2` (drop `--one-seed` for E7). One config at a time: check and analyze before the next.
 
+## To do: demo personalization (Dec 1)
+
+The demo's two shoppers each pick a whole task, so choosing the same task twice shows the same person twice (same history, same answer, cached result), and there is no way to show **the same request from two different shoppers**, which is what demonstrates personalization. The data supports it: for b0001 ("a shampoo for oily hair under $30", Dec 2022), 495 other shoppers bought 2+ shampoos before that date, liking different brands. Changes:
+
+1. Pick the request once (a task; its owner is Shopper A, with the known right answer), then **Shopper B from other real shoppers** who bought this kind of product before that date, defaulting to one whose liked brand differs from A's and is on the shelf.
+2. B runs on A's request, **same shelf and same date** (same products, prices and reviews): only the shopper and their history change.
+3. B has **no known right answer** (B never made this purchase): show that, not "wrong"; optionally a hint such as "matches a brand they liked before".
+4. A **"same pick / different pick"** marker per version: E0–E2 (no history) should pick the same for both, E3 and up should differ when the histories do.
+5. Warn instead of running twice when both sides are the same shopper.
+6. (Optional) keep the current mode as a toggle: "Two different requests" vs "Same request, two shoppers" (default).
+
 ## Open questions
 
 - Is Nov 15 the real experiment freeze? The build is behind the plan's schedule.
