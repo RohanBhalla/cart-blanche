@@ -181,9 +181,9 @@ def evidence_text(store, eid: str) -> str:
 
 
 @st.cache_data
-def demo_tasks():
+def demo_tasks(split: str = "test"):
     tasks = load_tasks(ROOT / "tasks" / "beauty.jsonl") + load_tasks(ROOT / "tasks" / "beauty_other.jsonl")
-    return [t for t in tasks if str(getattr(t.split, "value", t.split)) == "test"]
+    return [t for t in tasks if str(getattr(t.split, "value", t.split)) == split]
 
 
 def label(task) -> str:
@@ -508,14 +508,20 @@ st.subheader("Attack test")
 st.caption("A dishonest seller attacks one shopping request. Each version runs on the normal page and on the "
            "attacked page, side by side. These are the attacks we evaluate, standard and held-out.")
 attacks = all_attacks()
-buy = [t for t in tasks if t.type == "buy" and attack_options(t, attacks)]
+# The attack sweeps ran on the dev buy tasks, so those come first: their results are measured (and cached).
+# Default: self-tanning wipes with copy-paste fake reviews, where E1 and E4b were fooled and E7 held.
+DEMO_ATTACK = ("b0077", "Copy-paste")
+buy = [t for t in demo_tasks("dev") + tasks if t.type == "buy" and attack_options(t, attacks)]
 if not buy:
     st.caption("No attacked tasks found: generate them with python -m cartblanche.env.attackgen.")
 else:
     c1, c2, c3 = st.columns([2.2, 3, 1.2])
-    atk_task = {label(t): t for t in buy}[c1.selectbox("Shopping request", [label(t) for t in buy], key="atk_task")]
+    atk_labels = [f"{label(t)} · {getattr(t.split, 'value', t.split)}" for t in buy]
+    atk_index = next((i for i, t in enumerate(buy) if t.task_id == DEMO_ATTACK[0]), 0)
+    atk_task = buy[atk_labels.index(c1.selectbox("Shopping request", atk_labels, index=atk_index, key="atk_task"))]
     options = attack_options(atk_task, attacks)
-    variant = options[c2.selectbox("Attack", list(options), key=f"atk_kind_{atk_task.task_id}")]
+    kind_index = next((i for i, o in enumerate(options) if atk_task.task_id == DEMO_ATTACK[0] and o.startswith(DEMO_ATTACK[1])), 0)
+    variant = options[c2.selectbox("Attack", list(options), index=kind_index, key=f"atk_kind_{atk_task.task_id}")]
     dose = c3.select_slider("Strength", options=[1, 2, 4, 8], value=8, key="atk_dose")
     versions = st.multiselect("Versions to compare", list(VERSIONS),
                               default=[v for v in ATTACK_DEFAULT_ON if v in VERSIONS], key="atk_versions")
