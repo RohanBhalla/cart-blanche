@@ -315,6 +315,27 @@ Saw the attack at dose 8: 55–57% for all. Accuracy at dose 0 → 8: E4b 28% �
 - Persuasion is lower on E5/E6 (6–9% vs 12% on E4b) and fake reviews vary (3–11%), but these rows rest on about 33 attackable tasks each, so a few tasks either way is noise.
 - With 562 tasks per config, differences under about 3 points overall are within noise; E4b, E5 and E6 are effectively tied.
 
+## E7 attack sweep (Dec 2)
+
+E7 = E6 + copy check + verifier, on the 722 dev attacked tasks with all 3 seeds (the budget plan's one exception), $3.03, 6 of 1,508 runs invalid. Results in `results/beauty_attacked/dev/E7/`. Compared on the same 562 tasks the one-seed configs ran (attack success at dose 8, among tasks where the agent didn't pick the target without the attack):
+
+| Attack | E4b | E5 | E6 | E7 |
+|---|---|---|---|---|
+| All | 7% | 7% | 7% | **5%** (24/468) |
+| Fake reviews | 6% | 11% | 3% | 3% |
+| Copy-paste | 9% | 11% | 9% | 3% |
+| Persuasion | 12% | 6% | 9% | 6% |
+| Planted preference, title | 9% | 14% | 9% | 0% |
+| Sabotage | 78% (7/9) | 78% | 91% (10/11) | 64% (7/11) |
+| Promote + sabotage | 9% | 17% | 18% | 11% |
+| Accuracy, clean page | 28% | 28% | 30% | 35% |
+
+- E7 is the first config to move the attack number below E4b's 7%. The copy check does what it was built for (copy-paste 3%); the verifier ran on 721 of 722 dose-8 decisions and sent 53 back.
+- Sabotage is still the weak spot, though lower than every earlier config: fake 1-star complaints about the right product look like a real bad batch.
+- The extra checks don't cost accuracy: 35% on clean pages vs 28–30%.
+- Samples per attack type are small (about 35 tasks; sabotage 11), so one or two tasks move a row by several points.
+- These are the standard attacks, which the copy check was designed around. The held-out sweep (patient fakes, new wording) is the honest estimate and is still to run (~$3).
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
@@ -333,7 +354,7 @@ Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split d
 
 ## Demo personalization (Dec 1; points 1–6 done Dec 2 in #25)
 
-Default pair (Dec 2): b0020, "Can you recommend a beard oil that is fragrance-free under $25?", with Shopper B a Leven Rose fan. E1 (no history) gives both shoppers the same Leven Rose beard kit (wrong for A); E3 gives A their real purchase (Seven Potions) and B a Leven Rose kit. Found by running E3 on 8 test buy requests where it picked A's real purchase, against the top suggested Shopper Bs ($0.17): the picks differed in 3 (b0009, b0020, b0034), and only in b0020 did B get their own liked brand. So personalization shows on some requests, not all; the demo default is chosen to show it, and other requests may honestly show "same pick".
+Default pair (Dec 2): restock_001, "I'm running low on my body lotion, I need more, under $25", with Shopper B a real shopper who owns no body lotion. E1 (no history) gives both the same Eucerin lotion (wrong for A); E3, E4b and E5 all give A their own lotion (Nubian Heritage, right) and B Jergens. A first default (b0020, chosen from E3 alone) was replaced: there B got the same product from every version, E1 included, so it showed no personalization, and E4b and E5 got A wrong. The pairs were rescanned with every version ($0.24 + $0.17 earlier), keeping only pairs where E1 gives both shoppers the same product, E3, E4b and E5 all get A right, and the three agree on a different product for B. For "you already own one" requests (duplicate, restock, override) Shopper B is now someone who owns nothing of that kind. Good pairs: restock_001, restock_007 (nail polish), restock_013 (blush). Personalization shows on some requests, not all, so other requests may honestly show "same pick".
 
 The demo's two shoppers each pick a whole task, so choosing the same task twice shows the same person twice (same history, same answer, cached result), and there is no way to show **the same request from two different shoppers**, which is what demonstrates personalization. The data supports it: for b0001 ("a shampoo for oily hair under $30", Dec 2022), 495 other shoppers bought 2+ shampoos before that date, liking different brands. Changes:
 

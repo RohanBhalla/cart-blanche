@@ -40,3 +40,14 @@ def test_b_gets_the_same_shelf_and_date_but_their_own_history():
     b_hist = TaskStore(catalog, b).get_history("restocker")
     assert {h["product_id"] for h in b_hist} != {h["product_id"] for h in a_hist}
     assert "error" in TaskStore(catalog, b).get_history("loyal")  # B's run only sees B
+
+
+def test_for_an_owns_one_request_b_owns_none_of_that_kind():
+    catalog = make_catalog()
+    task = shampoo_task(catalog).model_copy(update={"subtype": "duplicate"})
+    found = other_shoppers(task, catalog, min_history=4)
+    assert found and "loyal" not in [s.user_id for s in found]
+    for s in found:
+        history = [h for h in catalog.users[s.user_id].history if h.timestamp < task.as_of]
+        assert s.same_kind == 0 and not [h for h in history if h.categories[-1] == "Shampoos"]
+        assert "owns none of this kind" in s.label()

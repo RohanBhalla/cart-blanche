@@ -1,0 +1,15 @@
+{
+  "config_id": "E7",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "tasks_file": "tasks/beauty_attacked.jsonl",
+  "split": "dev",
+  "command": "python -m cartblanche.eval.sweep configs/e7_full.yaml --split dev --call-gap 0.5 --out runs/v2",
+  "attacked_tasks": 722,
+  "seeds": "all 3 seeds (E7 per the budget plan)",
+  "code_commit": "104bd47",
+  "date": "2026-12-02",
+  "ran_by": "RohanBhalla",
+  "dose_runs": 1508,
+  "invalid": 6,
+  "spent_usd": 3.03
+}
