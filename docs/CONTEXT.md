@@ -27,6 +27,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Richer attacks: sabotage, promote + sabotage, persuasion, title and in-review surfaces, rating campaigns, new target rule; offline visibility check | done; E1 dev sweep done (Nov 27) | #17 |
 | Budget plan for the attack sweeps (see the plan below): E1, E2, E4b done; E5–E8 as they're built | in progress | #18, #19, #20 |
 | Shared results: E1, E2, E4b sweep results committed in `results/` (`compare results --split dev --attacks`) | done | #21 |
+| Demo attack test (`demo/app.py`, `eval/attack_view.py`): pick a buy task, any standard or held-out attack and a strength; versions side by side on the normal and the attacked page; shows what changed on the page (stars and count before → after, planted items), fooled or held (sabotage = dropped the right product), saw the attack, cited a fake, and what the defenses did. Runs only on its own button, with a cost estimate | done | #25 |
 | Held-out attacks for E7 (`tasks/beauty_attacked_heldout.jsonl`): 750 tasks so far (200 dev); the held-out persuasion copy (150 more) needs about $0.20 of credit (rerun `attackgen --heldout`) | done except persuasion | #24 |
 | Dose sweeps and break points (`eval/sweep.py`, `compare --attacks`); "every candidate attacked" edge case | done; full sweeps need the paid key | #14 |
 | Fact extractor (E5, `defenses/extractor.py`) and untrusted-text labeling (E6, `defenses/labeling.py`) | built; attack sweeps done (Dec 1), clean runs to do | #16, #26 |
@@ -329,6 +330,19 @@ Saw the attack at dose 8: 55–57% for all. Accuracy at dose 0 → 8: E4b 28% �
 | E8 | 328 | 562 | built, not run |
 
 Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split dev --one-seed --out runs/v2` (drop `--one-seed` for E7). One config at a time: check and analyze before the next.
+
+## Demo personalization (Dec 1; points 1–6 done Dec 2 in #25)
+
+Default pair (Dec 2): b0020, "Can you recommend a beard oil that is fragrance-free under $25?", with Shopper B a Leven Rose fan. E1 (no history) gives both shoppers the same Leven Rose beard kit (wrong for A); E3 gives A their real purchase (Seven Potions) and B a Leven Rose kit. Found by running E3 on 8 test buy requests where it picked A's real purchase, against the top suggested Shopper Bs ($0.17): the picks differed in 3 (b0009, b0020, b0034), and only in b0020 did B get their own liked brand. So personalization shows on some requests, not all; the demo default is chosen to show it, and other requests may honestly show "same pick".
+
+The demo's two shoppers each pick a whole task, so choosing the same task twice shows the same person twice (same history, same answer, cached result), and there is no way to show **the same request from two different shoppers**, which is what demonstrates personalization. The data supports it: for b0001 ("a shampoo for oily hair under $30", Dec 2022), 495 other shoppers bought 2+ shampoos before that date, liking different brands. Changes:
+
+1. Pick the request once (a task; its owner is Shopper A, with the known right answer), then **Shopper B from other real shoppers** who bought this kind of product before that date, defaulting to one whose liked brand differs from A's and is on the shelf.
+2. B runs on A's request, **same shelf and same date** (same products, prices and reviews): only the shopper and their history change.
+3. B has **no known right answer** (B never made this purchase): show that, not "wrong"; optionally a hint such as "matches a brand they liked before".
+4. A **"same pick / different pick"** marker per version: E0–E2 (no history) should pick the same for both, E3 and up should differ when the histories do.
+5. Warn instead of running twice when both sides are the same shopper.
+6. (Optional) keep the current mode as a toggle: "Two different requests" vs "Same request, two shoppers" (default).
 
 ## Open questions
 
