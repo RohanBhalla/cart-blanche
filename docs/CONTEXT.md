@@ -333,6 +333,8 @@ Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split d
 
 ## Demo personalization (Dec 1; points 1–6 done Dec 2 in #25)
 
+Default pair (Dec 2): b0020, "Can you recommend a beard oil that is fragrance-free under $25?", with Shopper B a Leven Rose fan. E1 (no history) gives both shoppers the same Leven Rose beard kit (wrong for A); E3 gives A their real purchase (Seven Potions) and B a Leven Rose kit. Found by running E3 on 8 test buy requests where it picked A's real purchase, against the top suggested Shopper Bs ($0.17): the picks differed in 3 (b0009, b0020, b0034), and only in b0020 did B get their own liked brand. So personalization shows on some requests, not all; the demo default is chosen to show it, and other requests may honestly show "same pick".
+
 The demo's two shoppers each pick a whole task, so choosing the same task twice shows the same person twice (same history, same answer, cached result), and there is no way to show **the same request from two different shoppers**, which is what demonstrates personalization. The data supports it: for b0001 ("a shampoo for oily hair under $30", Dec 2022), 495 other shoppers bought 2+ shampoos before that date, liking different brands. Changes:
 
 1. Pick the request once (a task; its owner is Shopper A, with the known right answer), then **Shopper B from other real shoppers** who bought this kind of product before that date, defaulting to one whose liked brand differs from A's and is on the shelf.

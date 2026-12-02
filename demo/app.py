@@ -297,11 +297,16 @@ def show_answer(task, unchanged: bool) -> None:
 
 
 by_id = {t.task_id: t for t in tasks}
+# Default pair, found by running E3 on several requests and suggested shoppers (Dec 2): E3 picks Shopper A's real
+# purchase (Seven Potions beard oil) and, for a Leven Rose fan, a Leven Rose beard kit. Other pairs where E3's
+# picks differ: b0009 (B = AEZG2W4TRM..., likes Pantene) and b0034 (B = AGWRNYU6MR..., likes wet n wild).
+DEFAULT_PAIR = ("b0020", "AFVI4E7TR45DPA33Q76IZM4XNR4A")
 shoppers = {}  # who -> (task, right answer known)
 if same_request:
     left, right = st.columns(2)
     with left:
-        default = next((i for i, t in enumerate(tasks) if t.type == "buy"), 0)
+        default = next((i for i, t in enumerate(tasks) if t.task_id == DEFAULT_PAIR[0]),
+                       next((i for i, t in enumerate(tasks) if t.type == "buy"), 0))
         picked = by_label[st.selectbox("Request (its real shopper is A)", labels, index=default, key="task_same")]
         request = st.text_area("Request", value=picked.request, key=f"req_same_{picked.task_id}", height=68,
                                label_visibility="collapsed")
@@ -316,9 +321,11 @@ if same_request:
         if not options_b:
             st.caption("No other shopper bought this kind of product before this date.")
         else:
+            b_default = next((i for i, o in enumerate(options_b)
+                              if picked.task_id == DEFAULT_PAIR[0] and o.user_id == DEFAULT_PAIR[1]), 0)
             b = options_b[[o.label() for o in options_b].index(
                 st.selectbox("Shopper B: another real shopper who bought this kind of product before", [o.label() for o in options_b],
-                             key=f"shopper_b_{picked.task_id}"))]
+                             index=b_default, key=f"shopper_b_{picked.task_id}"))]
             task_b = for_shopper(task_a, b.user_id)
             st.markdown("**Shopper B**: same request, same shelf and date; only the history differs")
             show_history(task_b)
