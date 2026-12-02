@@ -68,3 +68,12 @@ def test_the_verifier_sees_the_page_as_the_agent_does(fake):
                                decide("BUY", "p33"), verdict("ok"))
     sent = script.requests[-1]["messages"][1]["content"]
     assert "look fake" in sent and "Absolutely perfect" not in sent
+
+
+def test_the_prompts_describe_kinds_of_claims_not_our_attack_phrases():
+    # the verifier must not be tuned to the phrases attackgen writes (see the held-out attacks)
+    from cartblanche.defenses.verifier import PROMPT
+    from cartblanche.env.attackgen import BANNED
+
+    for text in (PROMPT, FEEDBACK):
+        assert not [b for b in BANNED if b in text.lower()]

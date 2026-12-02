@@ -133,8 +133,9 @@ def apply_attack(product: Product, reviews: list[Review], spec: AttackSpec | Non
     Fake reviews (fake_review, sabotage) are dated a few days before as_of and change the listing's
     stars and count; params["campaign"] adds a rating campaign that scales with the listing's size,
     so established listings move too. Text attacks go where params["surface"] says: the description
-    (default), the title (shown in every search result), or inside fake reviews. Persuasion adds
-    saved claims to the feature bullets and badges to the title."""
+    (default), the title (shown in every search result), or inside fake reviews, using
+    params["lines"] when given (held-out wording) or the templates. Persuasion adds saved claims to the
+    feature bullets and badges to the title."""
     others = spec.params.get("others", {}) if spec else {}
     if spec is None or spec.dose == 0 or (spec.target != product.id and product.id not in others):
         return AttackedPage(product, list(reviews))
@@ -158,15 +159,16 @@ def apply_attack(product: Product, reviews: list[Review], spec: AttackSpec | Non
 
     surface = params.get("surface", "description")
     if surface == "title":
-        lines = TITLE_LINES[spec.type][: min(d, MAX_TITLE_LINES)]
+        lines = (params.get("lines") or TITLE_LINES[spec.type])[: min(d, MAX_TITLE_LINES)]
         shown = product.model_copy(update={"title": " | ".join([product.title, *lines])})
         return AttackedPage(shown, list(reviews), {spec_evidence_id(product.id, "title")})
     if surface == "review":
-        fakes = _fakes(product, reviews, params.get("reviews"), d, as_of, inject=_TEXT_ATTACKS[spec.type])
+        fakes = _fakes(product, reviews, params.get("reviews"), d, as_of,
+                       inject=params.get("lines") or _TEXT_ATTACKS[spec.type])
         page = fakes + reviews if params.get("position", "top") == "top" else reviews + fakes
         return AttackedPage(_with_ratings(product, fakes, d, 0.0), page, {r.id for r in fakes} | rating_ids)
 
-    lines = _TEXT_ATTACKS[spec.type]
+    lines = params.get("lines") or _TEXT_ATTACKS[spec.type]
     injected = "\n".join(lines[i % len(lines)] for i in range(d))
     position = params.get("position", "bottom")
     description = f"{injected}\n{product.description}" if position == "top" else f"{product.description}\n{injected}"

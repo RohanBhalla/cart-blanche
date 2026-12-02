@@ -111,6 +111,13 @@ class Extractor:
             for r in self.store.page(product_id).reviews
         ]
 
+    def facts_from(self, source_id: str) -> list[str]:
+        """The claims the agent was shown from one source, without labeling tags (for the judge)."""
+        product_id = source_id.split(".review.")[0].split(".spec.")[0]
+        if product_id not in self.store.shelf:
+            return []
+        return [f["claim"] for f in self._page(product_id).facts if f["source"] == source_id]
+
     # ---- one page --------------------------------------------------------
 
     def _fact(self, fact: dict[str, str]) -> dict[str, str]:

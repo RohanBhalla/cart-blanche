@@ -41,7 +41,7 @@ python -m cartblanche.eval.run configs/e1_generic.yaml --tasks tasks/beauty.json
 
 ## The LLM judge
 
-`python -m cartblanche.eval.judge run <run folder>` grades each explanation (grounded, personalized, sound) with an OpenAI model, so the judge never grades its own family; it needs `OPENAI_API_KEY`. `sample` writes a blind 50-task sheet for the team to label by hand and `agree` reports Cohen's kappa per question; a question's judge numbers are used only at kappa 0.6 or more.
+`python -m cartblanche.eval.judge run <run folder>` grades each explanation (grounded, personalized, sound) with an OpenAI model, so the judge never grades its own family; it needs `OPENAI_API_KEY`. Each cited ID is shown as the agent saw it under the run's config (extracted facts with E5 on, hidden reviews with the copy check on), so run the judge on the machine that ran the agent, where those come from the cache. `sample` writes a blind 50-task sheet with columns for each of the three labelers and `agree` reports Cohen's kappa between labelers and between the judge and their majority label; a question's judge numbers are used only at kappa 0.6 or more.
 
 ## Running on the free tier
 

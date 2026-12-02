@@ -17,7 +17,10 @@ Thresholds were chosen offline on the dev tasks' 3,792 clean product pages (no m
 have 2 or more genuine reviews in the 14 days before the task, 7 (0.2%) have 3 or more. Every saved fake
 review is dated 1-14 days before its task, so dose 2 and up is caught. That window was known when the
 threshold was set, so the check is tuned to this attack generator: a patient attacker who spreads fakes
-over months, or writes each one differently, gets past it. Catching what it misses is the verifier's job.
+over months, or writes each one differently, gets past it. So E7 is reported on two attack sets: the
+standard one (tasks/beauty_attacked.jsonl, which this window catches) and the held-out one
+(tasks/beauty_attacked_heldout.jsonl, the same fakes posted over 30-180 days, which it never catches).
+The held-out numbers are the honest estimate; catching what the check misses is the verifier's job.
 
 Data comes only through the store's pages (the agent's view), never from TaskStore.injected_ids.
 """

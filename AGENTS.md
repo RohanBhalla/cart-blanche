@@ -19,13 +19,14 @@ python -m cartblanche.env.build_db                    # real store: streams ~14 
 python -m cartblanche.env.taskgen --buy 150 --call-gap 4   # regenerate tasks/beauty.jsonl (needs the store)
 python -m cartblanche.env.taskgen --other                   # relationship/override/ambiguous/brand/edge tasks -> tasks/beauty_other.jsonl
 python -m cartblanche.env.attackgen --call-gap 4            # attacked copies of the buy tasks -> tasks/beauty_attacked.jsonl
+python -m cartblanche.env.attackgen --heldout               # held-out attacks for E7 -> tasks/beauty_attacked_heldout.jsonl
 python -m cartblanche.eval.run configs/e0_rules.yaml   # writes runs/E0/ (fake store)
 python -m cartblanche.eval.run configs/e1_generic.yaml --tasks tasks/beauty.jsonl --split dev --call-gap 4   # real tasks
 python -m cartblanche.eval.compare --split dev --by subtype   # all configs side by side, as Markdown tables
 python -m cartblanche.eval.sweep configs/e4b_check.yaml --split dev --one-seed --out runs/v2   # attack sweep (budget plan; E7 without --one-seed)
 python -m cartblanche.eval.compare --split dev --attacks      # robustness table from the sweeps
-python -m cartblanche.eval.judge run runs/final/beauty/test/E4b   # LLM judge on a run's explanations (needs OPENAI_API_KEY)
-python -m cartblanche.eval.judge sample runs/final/beauty/test/E4b runs/final/beauty_other/test/E4b   # 50-task hand-labeling sheet
+python -m cartblanche.eval.judge run runs/final/beauty/test/E4b   # LLM judge (needs OPENAI_API_KEY; run where the agent ran, for its cache)
+python -m cartblanche.eval.judge sample runs/final/beauty/test/E4b runs/final/beauty_other/test/E4b   # 50-task sheet, columns per labeler
 python -m cartblanche.eval.judge agree tasks/judge_gold.csv runs/final/beauty/test/E4b runs/final/beauty_other/test/E4b
 python -m cartblanche.eval.run configs/e1_generic.yaml --call-gap 4   # real Gemini calls; resumable, --fresh to redo
 ```
