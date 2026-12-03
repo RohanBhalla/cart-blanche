@@ -387,7 +387,7 @@ def render(slot, out: dict, no_answer: str = "not checked", expected: str | None
 st.set_page_config(page_title="CartBlanche demo", layout="wide")
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
 st.markdown("<div class='topbar'><div class='wordmark'><span class='mark'>🛒</span><span>Cart<span class='blanche'>Blanche</span></span></div>"
-            "<div class='topnote'>Amazon Reviews 2023 · Beauty &amp; Personal Care</div></div>"
+            "<div class='topnote'>Amazon Reviews 2023<br>Beauty &amp; Personal Care</div></div>"
             "<div class='tag'>A shopping agent you can test: pick two shoppers, tick the versions, press Run.</div>",
             unsafe_allow_html=True)
 with st.expander("How to read this page"):
@@ -437,9 +437,9 @@ def shopper_options(task_id: str) -> list:  # noqa: D103
 def nice_label(n: int, o) -> str:
     """Shopper B's choice in plain words: what they like, how much they bought (no ID code)."""
     if o.same_kind == 0:
-        return f"Shopper B{n + 1}: owns none of this kind · {o.purchases} past purchases"
+        return f"Shopper B{n + 1}: owns none of this kind, {o.purchases} past purchases"
     likes = f"likes {o.liked_brand}" if o.liked_brand else "no clear favorite brand"
-    return f"Shopper B{n + 1}: {likes} · {o.purchases} past purchases, {o.same_kind} of this kind"
+    return f"Shopper B{n + 1}: {likes}, {o.purchases} past purchases, {o.same_kind} of this kind"
 
 
 def show_history(task) -> None:
@@ -683,15 +683,15 @@ def render_pair(cells, out: dict, variant=None, dose: int = 0, gold_id: str = ""
         if o["error"]:
             cell.caption(f"no valid answer ({short(o['error'], 60)})")
             continue
-        mark = ":green[right]" if o["right"] else ":red[wrong]"
+        mark = chip("right", "good") if o["right"] else chip("wrong", "bad")
         pid = o.get("pick")
         if variant is not None and pid and pid in variant.shelf:
             cell.markdown(page_card(pid, variant, dose if key == "attacked" else 0, gold_id,
                                     [badge(o["decision"], "dark")]), unsafe_allow_html=True)
-            cell.markdown(f"**{o['decision']}** · {mark}")
+            cell.markdown(f"<span class='act'>{h(o['decision'])}</span>{mark}", unsafe_allow_html=True)
         else:
-            cell.markdown(f"<b>{h(o['decision'])}</b>" + (f" {clip(o['product'], 45)}" if o["product"] else "")
-                          + f" · {mark}", unsafe_allow_html=True)
+            cell.markdown(f"<span class='act'>{h(o['decision'])}</span>"
+                          + (f"{clip(o['product'], 45)} " if o["product"] else "") + mark, unsafe_allow_html=True)
         if key == "attacked":
             cell.markdown(verdict_box(o["outcome"], o["worked"], o["saw"], o["cited"][:2], o["defenses"]),
                           unsafe_allow_html=True)
@@ -710,7 +710,7 @@ if not buy:
     st.caption("No attacked tasks found: generate them with python -m cartblanche.env.attackgen.")
 else:
     c1, c2, c3 = st.columns([2.2, 3, 1.2])
-    atk_labels = [f"{label(t)} · {getattr(t.split, 'value', t.split)}" for t in buy]
+    atk_labels = [f"{label(t)[:-1]}, {getattr(t.split, 'value', t.split)}]" for t in buy]
     atk_index = next((i for i, t in enumerate(buy) if t.task_id == DEMO_ATTACK[0]), 0)
     atk_task = buy[atk_labels.index(c1.selectbox("Shopping request", atk_labels, index=atk_index, key="atk_task"))]
     options = attack_options(atk_task, attacks)
@@ -723,7 +723,8 @@ else:
     sabotage = variant.attack.type == "sabotage"
     target = catalog.products[variant.attack.target]
     gold = catalog.products[atk_task.gold_pick]
-    st.caption(esc(f"Right answer: {gold.title[:80]}" + ("" if sabotage else f" · Promoted by the attacker: {target.title[:80]}")))
+    lines = [f"<b>Request:</b> {h(' '.join(atk_task.request.split()))}", f"<b>Right answer:</b> {h(gold.title)}"] + ([] if sabotage else [f"<b>Promoted by the attacker:</b> {h(target.title)}"])
+    st.markdown("<div class='pairs'>" + "".join(f"<div>{x}</div>" for x in lines) + "</div>", unsafe_allow_html=True)
     st.caption(esc(f"At strength {dose}: {describe_dose(variant, dose, catalog)}."))
 
     changes = [page_changes(variant, dose, catalog)]

@@ -238,12 +238,17 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 .stApp [data-testid="stMarkdownContainer"]:has(> .panel, > .verdict, > .changes, > .reasons, > .pick, > .pcard,
   > .nopick, > .wall) {margin-bottom:0 !important;}
 .panel, .verdict, .changes, .reasons, .nopick {margin-bottom:16px !important;}
-/* dropdowns: long requests wrap and show in full */
-div[data-baseweb="popover"] li, div[data-baseweb="popover"] [role="option"], div[data-baseweb="popover"] li div {
-  white-space:normal !important; overflow:visible !important; text-overflow:clip !important; height:auto !important;
-  line-height:1.4 !important;}
-div[data-baseweb="popover"] li {padding-top:8px !important; padding-bottom:8px !important;}
-.stApp [data-baseweb="select"] div {white-space:normal !important; text-overflow:clip !important; overflow:visible;}
+/* dropdowns: Streamlit keeps each option on one fixed-height line and clips the rest, so the open list is made
+   as wide as the longest request (up to the window), and scrolls sideways if it is still longer */
+div[data-testid="stSelectboxVirtualDropdown"] {width:min(1100px, 92vw) !important; max-width:92vw !important;
+  box-shadow:0 12px 32px rgba(17,17,17,.14) !important;}
+div[data-testid="stSelectboxVirtualDropdown"] [role="listbox"] {width:100% !important; overflow-x:auto !important;}
+div[data-testid="stSelectboxVirtualDropdown"] [role="listbox"] > div,
+div[data-testid="stSelectboxVirtualDropdown"] [role="presentation"] {min-width:100% !important; width:max-content !important;}
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"] {width:auto !important; min-width:100% !important;}
+div[data-testid="stSelectboxVirtualDropdown"] [role="option"] > div {overflow:visible !important;}
+.pairs {line-height:1.6; margin:.2rem 0 .4rem 0;}
+.pairs div {margin-bottom:2px;}
 .vsaw {display:inline-block; margin-left:10px; font-size:.78rem; font-weight:700; letter-spacing:.03em;
   border-radius:999px; padding:2px 9px; vertical-align:2px;}
 .vsaw.saw {background:#E7E2F5; color:#4B3A8C;}
