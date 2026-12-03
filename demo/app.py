@@ -27,6 +27,7 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
+from cartblanche.agent import retrieval
 from cartblanche.config import load_config
 from cartblanche.env.db import SqliteCatalog
 from cartblanche.env.images import load as load_images
@@ -48,6 +49,7 @@ RUN_DIR = ROOT / "runs" / "demo"
 # The public deployment sets CARTBLANCHE_SAVED_ONLY=1: it replays saved answers and never calls a model (no key,
 # no cost). A request or version nobody has run yet shows NO_SAVED.
 SAVED_ONLY = os.environ.get("CARTBLANCHE_SAVED_ONLY") == "1"
+retrieval.SAVED_ONLY = SAVED_ONLY  # history ranking and search read saved vectors only (the image has no PyTorch)
 NO_SAVED = ("No saved answer for this one. This public demo replays runs we already made, so it never calls a "
             "model. Try the default request and attack, or the versions ticked by default.")
 
