@@ -81,6 +81,46 @@ def history_row(title: str, date: str, image: str | None) -> str:
             f"<div><div class='hname'>{h(title)}</div><div class='muted'>{h(date)}</div></div></div>")
 
 
+def clip(text, n: int) -> str:
+    """Text cut to n characters with an ellipsis. Hovering shows the whole text."""
+    text = " ".join(str(text).split())
+    if len(text) <= n:
+        return h(text)
+    return f"<span class='clip' title='{h(text)}'>{h(text[: n - 1].rstrip())}…</span>"
+
+
+def tag(text: str, kind: str = "planted") -> str:
+    return f"<span class='ptag {h(kind)}'>{h(text)}</span>"
+
+
+def panel(title: str, note: str, sections: list[tuple[str, list[str]]], empty: str = "Nothing to show.") -> str:
+    """A white box with a title, a one-line note and bulleted sections. Each section is (heading, items), the
+    items already-built HTML (use h() or clip() on any seller text)."""
+    body = "".join(f"<div class='psec'><div class='phead'>{head}</div><ul>{''.join(f'<li>{i}</li>' for i in items)}</ul></div>"
+                   for head, items in sections if items)
+    note = f"<div class='pnote'>{h(note)}</div>" if note else ""
+    return (f"<div class='panel'><div class='ptitle'>{h(title)}</div>{note}"
+            f"<div class='pscroll'>{body or f'<p class=muted>{h(empty)}</p>'}</div></div>")
+
+
+def verdict_box(outcome: str, worked, saw, cited: list[str] = (), defenses: list[str] = ()) -> str:
+    """What happened to one version under attack: a coloured headline (Fooled / Held), then plain sentences."""
+    kind = {True: "bad", False: "good"}.get(worked, "none")
+    head, _, rest = outcome.partition(". ")
+    if worked is None:
+        head, rest = "Not tested", outcome
+    lines = [h(rest)] if rest else []
+    if saw is True:
+        lines.append("The attack was on a page it opened.")
+    elif saw is False:
+        lines.append("It never opened a page with the attack, so its defenses were not tested.")
+    for c in cited:
+        lines.append(f"It cited a planted item as evidence: <q>{clip(c, 160)}</q>")
+    lines += [h(d) for d in defenses]
+    items = "".join(f"<li>{x}</li>" for x in lines)
+    return f"<div class='verdict {kind}'><div class='vhead'>{h(head.rstrip('.'))}</div><ul>{items}</ul></div>"
+
+
 def changes_box(title: str, lines: list[str], planted: list[str] = ()) -> str:
     """What the attack did to one product, as a white box with bullets: `lines` are short facts (already-built
     HTML), each planted item is shown in full with its kind ("review (5 stars)", "bullet", "title" ...) in bold."""
@@ -186,6 +226,47 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 .changes ul {margin:.5rem 0 .2rem 0; padding-left:1.2rem; max-height:340px; overflow-y:auto;}
 .changes li {margin:0 0 .5rem 0; line-height:1.5; font-size:1rem; color:var(--ink);}
 .changes li b {color:#8a2a12;}
+/* widget labels (checkboxes, radios) wrap instead of being cut off */
+.stApp [data-testid="stCheckbox"] p, .stApp [data-testid="stCheckbox"] label div,
+.stApp [data-testid="stRadio"] label p {white-space:normal !important; overflow:visible !important;
+  text-overflow:clip !important; max-width:none !important;}
+/* hover to read the whole text */
+.clip {cursor:help; text-decoration:underline dotted rgba(90,67,52,.45); text-underline-offset:3px;}
+/* page panels: the store page and what the model got */
+.panel {background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px 6px 18px;
+  box-shadow:0 4px 14px rgba(17,17,17,.05);}
+.ptitle {font-weight:700; font-size:1.1rem;}
+.pnote {color:var(--soft); font-size:.98rem; margin-top:2px;}
+.pscroll {max-height:520px; overflow-y:auto; margin-top:8px; padding-right:6px;}
+.psec {margin:0 0 12px 0;}
+.phead {font-weight:700; font-size:.92rem; text-transform:uppercase; letter-spacing:.06em; color:var(--soft);
+  border-bottom:1px solid var(--line); padding-bottom:3px; margin-bottom:6px;}
+.psec ul {margin:0; padding-left:1.15rem;}
+.psec li {margin:0 0 .45rem 0; line-height:1.5; font-size:1rem;}
+.psec li ul {margin-top:.3rem;}
+.ptag {display:inline-block; font-size:.74rem; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+  border-radius:999px; padding:1px 8px; margin-right:6px; vertical-align:1px;}
+.ptag.planted {background:#FDE0E0; color:#A3191F;}
+.ptag.hidden {background:#E7E2F5; color:#4B3A8C;}
+.ptag.warn {background:#FFF0CC; color:#7A5300;}
+/* outcome under attack */
+.verdict {border-radius:14px; padding:12px 16px 6px 16px; margin:6px 0 10px 0; border:1px solid var(--line);
+  background:var(--card);}
+.verdict .vhead {font-weight:800; font-size:1.05rem; letter-spacing:.01em;}
+.verdict.bad {border-left:6px solid #C62828;} .verdict.bad .vhead {color:#A3191F;}
+.verdict.good {border-left:6px solid #2E7D4F;} .verdict.good .vhead {color:#116B34;}
+.verdict.none {border-left:6px solid #9C8B7A;} .verdict.none .vhead {color:var(--soft);}
+.verdict ul {margin:.35rem 0 .3rem 0; padding-left:1.15rem;}
+.verdict li {margin:0 0 .35rem 0; line-height:1.5; font-size:1rem;}
+.reasons {background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 16px; line-height:1.6;}
+.reasons .rlabel {font-weight:700; display:block; margin-bottom:4px;}
+/* the wordmark: warm gradient ink with a slow sheen and a small cart mark */
+.wordmark {background:linear-gradient(100deg, #2b1a10 0%, #8a3b1e 30%, #c9793a 48%, #8a3b1e 66%, #2b1a10 100%);
+  background-size:220% 100%; -webkit-background-clip:text; background-clip:text; color:transparent !important;
+  animation:sheen 9s ease-in-out infinite; display:inline-flex; align-items:center; gap:.45rem;}
+.wordmark .mark {-webkit-text-fill-color:initial; color:#8a3b1e; font-size:.8em;}
+.wordmark .blanche {font-style:italic; font-weight:400; letter-spacing:-.02em;}
+@keyframes sheen {0%,100% {background-position:100% 0} 50% {background-position:0 0}}
 @media (max-width: 900px) {.sgrid {gap:10px; padding:0 8px;} .pcard {width:180px; flex-basis:180px;}}
-@media (prefers-reduced-motion: reduce) {.pcard, .pcard:hover {transition:none; transform:none;}}
+@media (prefers-reduced-motion: reduce) {.pcard, .pcard:hover {transition:none; transform:none;} .wordmark {animation:none;}}
 """

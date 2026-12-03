@@ -24,7 +24,8 @@ def test_page_loads_and_runs_an_attack_with_e0(monkeypatch):
     at.run()
     assert not at.exception
     shown = " ".join(m.value for m in at.markdown)
-    assert "Normal page" in shown and ("fooled" in shown or "held" in shown or "without the attack" in shown)
+    assert "Normal page" in shown and ("Fooled" in shown or "Held" in shown or "Not tested" in shown)
+    assert "class='verdict" in shown and "class='panel'" in shown  # outcome box and the bulleted page panels
 
 
 def test_same_request_two_shoppers_mode(monkeypatch):
@@ -92,4 +93,4 @@ def test_attack_run_replaces_running_and_retries_a_stale_not_available(monkeypat
     assert not at.exception
     captions = [c.value for c in at.caption]
     assert not any("running..." in c or "Not available" in c for c in captions)
-    assert any(":green[held" in m.value or ":red[fooled" in m.value or ":gray[" in m.value for m in at.markdown)
+    assert any("class='verdict" in m.value for m in at.markdown)

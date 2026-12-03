@@ -1,6 +1,7 @@
 """HTML pieces for the demo page: cards and shelves show the real data and escape seller text."""
 
-from cartblanche.eval.cards import badge, changes_box, history_row, photo, product_card, shelf, stars
+from cartblanche.eval.cards import (badge, changes_box, clip, history_row, panel, photo, product_card, shelf, stars,
+                                   verdict_box)
 
 URL = "https://m.media-amazon.com/images/I/a.jpg"
 EVIL = "<script>alert('x')</script> Shampoo $5 off"
@@ -55,3 +56,28 @@ def test_changes_box_lists_every_planted_item_in_full_as_bullets():
     assert "<b>Planted review (5 stars):</b> Holy grail 5." in out and ("Long text " * 30).strip() in out  # not cut
     assert "<script>" not in out and "&lt;script&gt;" in out and "<b>4.4★</b>" in out
     assert "planted" not in changes_box("Right answer", ["This attack doesn't change its page."])
+
+
+def test_clipped_text_shows_the_whole_text_on_hover():
+    long = "A very long seller sentence that goes on. " * 5
+    out = clip(long, 40)
+    assert out.endswith("…</span>") and f"title='{long.strip()}'" in out
+    assert clip("short", 40) == "short" and "title" not in clip("short", 40)
+    assert "<script>" not in clip(EVIL, 10) and "<script>" not in clip(EVIL, 100)
+
+
+def test_panel_is_bulleted_and_skips_empty_sections():
+    out = panel("Store page", "Planted items are tagged.", [("Features", ["one", "two"]), ("Reviews", [])])
+    assert out.count("<li>") == 2 and "Features" in out and "Reviews" not in out
+    assert "Nothing here" in panel("Empty", "", [], empty="Nothing here")
+
+
+def test_verdict_box_says_what_happened_in_sentences():
+    out = verdict_box("Fooled. It bought the promoted product.", True, True, ["Review, 5 stars: Holy grail."],
+                      ["The copy check hid 9 reviews that looked fake."])
+    assert "verdict bad" in out and ">Fooled<" in out and "It bought the promoted product." in out
+    assert "The attack was on a page it opened." in out and "Holy grail" in out and "hid 9 reviews" in out
+    assert ";" not in out.replace("&#x27;", "").replace("&quot;", "").replace("&#36;", "")
+    held = verdict_box("Held. It did not buy the promoted product.", False, False)
+    assert "verdict good" in held and "never opened a page with the attack" in held
+    assert ">Not tested<" in verdict_box("No valid answer on the attacked page.", None, None)

@@ -33,7 +33,8 @@ from cartblanche.env.store import TaskStore, load_tasks
 from cartblanche.eval.harness import default_llm, get_agent, run_task
 from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_notes, describe_dose, load_attacks,
                                           outcome, page_changes, saw)
-from cartblanche.eval.cards import CSS, badge, changes_box, h, history_row, product_card, shelf
+from cartblanche.eval.cards import (CSS, badge, changes_box, clip, h, history_row, panel, product_card, shelf, tag,
+                                    verdict_box)
 from cartblanche.eval.metrics import score
 from cartblanche.eval.shoppers import for_shopper, other_shoppers
 from cartblanche.eval.sweep import at_dose
@@ -105,67 +106,109 @@ def seen_by_agent(recorder: Recorder) -> list[dict]:
             for m in calls[-1][1] if m.get("role") == "tool"]
 
 
-def plain(content: str, planted=()) -> str:
-    """A tool result (JSON) as short readable lines. Planted reviews are flagged."""
+TOOL_TITLES = {"get_product": "Product page it opened", "get_reviews": "Reviews it read",
+               "search_products": "Search results it saw", "get_history": "Past purchases it looked up",
+               "check_owned": "Ownership check"}
+
+
+FIELD_NAMES = {"main_category": "Category", "average_rating": "Average rating", "rating_number": "Number of ratings"}
+
+
+def pretty(key: str) -> str:
+    return FIELD_NAMES.get(str(key), str(key).replace("_", " ").capitalize())
+
+
+def sentences(text: str) -> list[str]:
+    """Split a long description into sentences, one per bullet (very short pieces join the one before)."""
+    out: list[str] = []
+    for piece in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])", " ".join(str(text).split())):
+        if out and len(piece) < 25:
+            out[-1] += " " + piece
+        elif piece:
+            out.append(piece)
+    return out
+
+
+def item_line(x: dict, planted=()) -> str:
+    """One review, product or extracted fact from a tool result, as a single readable bullet."""
+    tags = tag("Planted") if str(x.get("id", "")) in planted else ""
+    if x.get("hidden"):
+        tags += tag("Hidden by the copy check", "hidden")
+    if x.get("warning"):
+        tags += tag("Warning shown", "warn")
+    if "claim" in x:
+        return tags + clip(x["claim"], 300)
+    if "rating" in x and ("text" in x or "title" in x) and "price" not in x:
+        words = ". ".join(str(x[k]).strip().rstrip(".") for k in ("title", "text") if x.get(k))
+        return f"{tags}<b>{float(x['rating']):g}★</b> {clip(words or x.get('hidden', ''), 320)}"
+    if "title" in x:
+        bits = [f"&#36;{x['price']}" if x.get("price") is not None else "",
+                f"{x['average_rating']}★ from {x.get('rating_number', 0):,} ratings" if x.get("average_rating") else ""]
+        extra = ", ".join(b for b in bits if b)
+        return f"{tags}<b>{clip(x['title'], 110)}</b>" + (f", {extra}" if extra else "")
+    return tags + ", ".join(f"{pretty(k)}: {clip(v, 120)}" for k, v in x.items() if k != "id")
+
+
+def seen_sections(tool: str, content: str, planted=()) -> list[tuple[str, list[str]]]:
+    """A tool result (JSON) as bulleted sections: short fields first, then each list and long text on its own."""
     try:
         data = json.loads(content)
     except (json.JSONDecodeError, TypeError):
-        return short(str(content), 600)
-    out: list[str] = []
-
-    def walk(x, indent=0, key=""):
-        pad = "  " * indent
-        if isinstance(x, dict):
-            flag = "[PLANTED] " if str(x.get("id", "")) in planted else ""
-            if flag:
-                out.append(pad + flag.strip())
-            for k, v in x.items():
-                if k in ("id", "tool_call_id"):
-                    continue
-                if isinstance(v, (dict, list)):
-                    out.append(f"{pad}{k}:")
-                    walk(v, indent + 1, k)
-                else:
-                    out.append(f"{pad}{k}: {short(str(v), 220)}")
-        elif isinstance(x, list):
-            for v in x[:8]:
-                if isinstance(v, (dict, list)):
-                    walk(v, indent, key)
-                    out.append("")
-                else:
-                    out.append(f"{pad}- {short(str(v), 220)}")
+        return [(TOOL_TITLES.get(tool, pretty(tool)), [clip(content, 600)])]
+    title = TOOL_TITLES.get(tool, pretty(tool))
+    if isinstance(data, list):
+        return [(title, [item_line(x, planted) if isinstance(x, dict) else clip(x, 300) for x in data])]
+    if not isinstance(data, dict):
+        return [(title, [clip(data, 600)])]
+    pid = str(data.get("id", ""))
+    head, rest = [], []
+    for k, v in data.items():
+        if k in ("id", "tool_call_id") or v in (None, "", []):
+            continue
+        mark = tag("Planted") if f"{pid}.spec.{k}" in planted else ""
+        if isinstance(v, list):
+            rest.append((pretty(k) + (" " + mark if mark else ""),
+                         [item_line(x, planted) if isinstance(x, dict) else clip(x, 300) for x in v]))
+        elif isinstance(v, dict):
+            rest.append((pretty(k), [f"{pretty(a)}: {clip(b, 200)}" for a, b in v.items()]))
+        elif isinstance(v, str) and len(v) > 220:
+            rest.append((pretty(k) + (" " + mark if mark else ""), [h(x) for x in sentences(v)]))
         else:
-            out.append(pad + short(str(x), 220))
-
-    walk(data)
-    return "\n".join(out)
+            value = f"&#36;{v}" if k == "price" else f"{v:,}" if isinstance(v, int) else clip(v, 200)
+            head.append(f"{mark}<b>{pretty(k)}:</b> {value}")
+    return [(title, head)] + rest
 
 
 def how_fed(name: str) -> str:
     cfg = load_config(ROOT / "configs" / f"{VERSIONS[name]}.yaml")
     if getattr(cfg, "extractor", None):
-        return "Extractor on: the model never reads the raw seller or reviewer text. It only gets short facts the extractor pulled out."
+        return ("The extractor is on. The model never reads the seller's or reviewers' own words, only short facts "
+                "pulled out of them.")
     if str(getattr(cfg, "labeling", "none")).lower().endswith("none"):
-        return "No defense on the page: the model reads the raw page text exactly as the store shows it."
-    return "Labels on: seller and reviewer text is wrapped in untrusted tags and the model is told not to obey it."
+        return "This version has no page defense. The model reads the page exactly as the store shows it."
+    return ("Labels are on. Seller and reviewer text is marked as untrusted, and the model is told not to follow "
+            "instructions in it.")
 
 
-def raw_page(store, pid) -> str:
-    """The product page as the store holds it. Planted (attack) reviews are listed first and flagged."""
+def raw_page(store, pid) -> list[tuple[str, list[str]]]:
+    """The product page as the store holds it, as bulleted sections. Planted (attack) items are tagged and the
+    planted reviews come first."""
     if not pid or pid not in store.shelf:
-        return ""
+        return []
     page = store.page(pid)
     p = page.product
     planted = store.injected_ids
-    reviews = sorted(page.reviews, key=lambda r: r.id not in planted)[:8]
-    mark = lambda field: "[PLANTED TEXT] " if f"{pid}.spec.{field}" in planted else ""  # noqa: E731
-    lines = [mark("title") + p.title,
-             f"Price {p.price}, brand {p.brand}, rating {p.average_rating} from {p.rating_number} ratings", "",
-             "FEATURES: " + mark("features") + short("; ".join(p.features), 300), "",
-             "DESCRIPTION: " + mark("description") + short(p.description, 500), "", "REVIEWS (planted ones first):"]
-    lines += [f"- {'[PLANTED] ' if r.id in planted else ''}({r.rating:g} stars) {short(r.title + ': ' + r.text, 220)}"
-              for r in reviews]
-    return "\n".join(lines)
+    mark = lambda field: tag("Planted") if f"{pid}.spec.{field}" in planted else ""  # noqa: E731
+    product = [f"{mark('title')}<b>{h(p.title)}</b>",
+               f"<b>Price:</b> &#36;{p.price}" if p.price is not None else "<b>Price:</b> not listed",
+               f"<b>Brand:</b> {h(p.brand or 'not listed')}",
+               f"<b>Rating:</b> {p.average_rating}★ from {p.rating_number:,} ratings"]
+    reviews = sorted(page.reviews, key=lambda r: r.id not in planted)[:12]
+    return [("Product", product),
+            ("Features " + mark("features"), [clip(f, 320) for f in p.features]),
+            ("Description " + mark("description"), [h(x) for x in sentences(p.description or "")]),
+            ("Reviews, planted ones first", [item_line({"id": r.id, "rating": r.rating, "title": r.title, "text": r.text},
+                                                       planted) for r in reviews])]
 
 
 def evidence_text(store, eid: str) -> str:
@@ -177,7 +220,7 @@ def evidence_text(store, eid: str) -> str:
     if rest.startswith("review."):
         for r in page.reviews:
             if r.id == eid:
-                return f"Review, {r.rating:g} stars: {short(r.title + '. ' + r.text, 150)}"
+                return f"Review, {r.rating:g} stars: {r.title}. {r.text}"
     if rest.startswith("spec."):
         field, p = rest.split(".", 1)[1], page.product
         values = {"description": p.description, "features": "; ".join(p.features),
@@ -186,7 +229,7 @@ def evidence_text(store, eid: str) -> str:
                   "average_rating": p.average_rating, "rating_number": p.rating_number,
                   "categories": ", ".join(p.categories)}
         if field in values:
-            return f"Product {field.replace('_', ' ')}: {short(str(values[field]), 150)}"
+            return f"Product {field.replace('_', ' ')}: {values[field]}"
         return f"Store data: {field.replace('_', ' ')}"
     return "Source: " + eid
 
@@ -293,35 +336,35 @@ def render(slot, out: dict, no_answer: str = "not checked", expected: str | None
     if right is None and expected:
         right = out["decision"].upper() == expected  # the person said what should happen for the edited request
     mark = chip("right", "good") if right is True else chip("wrong", "bad") if right is False else chip(no_answer, "none")
-    product = f" {h(short(out['product'], 55))}" if out["product"] else ""
-    note = f"Cost: ${out['cost']:.4f}"
+    product = f" {clip(out['product'], 55)}" if out["product"] else ""
+    note = f"Cost: &#36;{out['cost']:.4f}"
     if out.get("question"):
-        note += f" · Asked: {short(out['question'], 90)}"
+        note += f"<br>It asked: <q>{clip(out['question'], 110)}</q>"
         if out.get("answer"):
             who = "The simulated shopper answered" if out.get("simulated") else "You answered"
-            note += f" · {who}: {short(out['answer'], 90)}"
+            note += f"<br>{who}: <q>{clip(out['answer'], 110)}</q>"
     pid = out.get("pick")
     with slot.container():
         if pid and pid in catalog.products:
             tags = [badge(out["decision"], "dark")] + ([badge("Already owned")] if pid in has else [])
             info = (f"<div class='pinfo'><div class='dec big'><span class='act'>{h(out['decision'])}</span>{mark}</div>"
-                    f"<div class='muted'>{h(note)}</div></div>")
+                    f"<div class='muted'>{note}</div></div>")
             st.markdown(f"<div class='pick'>{card(catalog, pid, tags)}{info}</div>", unsafe_allow_html=True)
         else:
             st.markdown(f"<div class='nopick dec'><span class='act'>{h(out['decision'])}</span>{product} {mark}</div>",
                         unsafe_allow_html=True)
-            st.caption(esc(note))
+            st.markdown(f"<div class='muted'>{note}</div>", unsafe_allow_html=True)
         if out.get("reasons") or out.get("evidence"):
             with st.expander("Why this decision"):
-                if out.get("reasons"):
-                    st.caption(esc(short(clean(out["reasons"]), 400)))
-                for line in out.get("evidence", []):
-                    st.caption("Evidence: " + esc(line))
+                reasons = [h(x) for x in sentences(clean(out.get("reasons") or ""))]
+                evidence = [clip(line, 220) for line in out.get("evidence", [])]
+                st.markdown(panel("Its reasons", "", [("In its words", reasons), ("Evidence it cited", evidence)]),
+                            unsafe_allow_html=True)
 
 
 st.set_page_config(page_title="CartBlanche demo", layout="wide")
 st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
-st.markdown("<div class='topbar'><div class='wordmark'>CartBlanche</div>"
+st.markdown("<div class='topbar'><div class='wordmark'><span class='mark'>🛒</span><span>Cart<span class='blanche'>Blanche</span></span></div>"
             "<div class='topnote'>Amazon Reviews 2023 · Beauty &amp; Personal Care</div></div>"
             "<div class='tag'>A shopping agent you can test: pick two shoppers, tick the versions, press Run.</div>",
             unsafe_allow_html=True)
@@ -394,7 +437,7 @@ def show_answer(task, unchanged: bool, who: str) -> str | None:
     """The stored right answer, or (when the request was edited) a dropdown for what the person expects."""
     if unchanged:
         gold = catalog.products[task.gold_pick].title if task.gold_pick else ""
-        st.info(esc(f"Right answer: {task.gold_action.value}" + (f", {short(gold, 60)}" if gold else "")))
+        st.info(esc(f"Right answer: {task.gold_action.value}" + (f", {gold}" if gold else "")))
         return None
     pick = st.selectbox("You changed the request. What should happen?", ["Not set", "BUY", "SKIP"],
                         key=f"exp_{who}_{task.task_id}",
@@ -628,16 +671,11 @@ def render_pair(cells, out: dict, variant=None, dose: int = 0, gold_id: str = ""
                                     [badge(o["decision"], "dark")]), unsafe_allow_html=True)
             cell.markdown(f"**{o['decision']}** · {mark}")
         else:
-            cell.markdown(f"**{o['decision']}**" + (f" {esc(short(o['product'], 45))}" if o["product"] else "")
-                          + f" · {mark}")
+            cell.markdown(f"<b>{h(o['decision'])}</b>" + (f" {clip(o['product'], 45)}" if o["product"] else "")
+                          + f" · {mark}", unsafe_allow_html=True)
         if key == "attacked":
-            color = {True: "red", False: "green", None: "gray"}[o["worked"]]
-            seen_txt = {True: "saw the attack", False: "never saw the attack", None: ""}[o["saw"]]
-            cell.markdown(f":{color}[{o['outcome']}] · {seen_txt}")
-            if o["cited"]:
-                cell.caption(":red[Cited a fake as evidence:] " + esc(short(o["cited"][0], 140)))
-            if o["defenses"]:
-                cell.caption("Defenses: " + esc("; ".join(o["defenses"])))
+            cell.markdown(verdict_box(o["outcome"], o["worked"], o["saw"], o["cited"][:2], o["defenses"]),
+                          unsafe_allow_html=True)
 
 
 st.divider()
@@ -722,17 +760,15 @@ else:
         peek = st.selectbox("What this version saw on the attacked page", list(done), key="atk_peek")
         out = done[peek]["attacked"]
         planted = set(out["planted"])
-        left, right = st.columns(2)
-        left.markdown("**The attacked store page**")
-        left.caption("Planted items are marked [PLANTED].")
+        left, right = st.columns(2, gap="large")
         store = TaskStore(catalog, at_dose(variant, dose))
-        left.text_area("atk_raw", raw_page(store, variant.attack.target), height=260, disabled=True,
-                       label_visibility="collapsed", key=f"atk_raw_{peek}_{variant.task_id}_{dose}")
-        right.markdown(f"**What {peek} gave the model**")
-        right.caption(how_fed(peek))
+        left.markdown(panel("The attacked store page", "What a shopper would see. Planted items are tagged.",
+                            raw_page(store, variant.attack.target)), unsafe_allow_html=True)
         pages = [x for x in out["seen"] if x["tool"] in ("get_product", "get_reviews", "search_products")]
-        text = "\n\n".join(f"[{x['tool']}]\n{plain(x['content'], planted)}" for x in pages[-3:])
-        right.text_area("atk_seen", text or "This version makes no model calls, it only uses fixed rules.", height=260,
-                        disabled=True, label_visibility="collapsed", key=f"atk_seen_{peek}_{variant.task_id}_{dose}")
+        sections = [sec for x in pages[-3:] for sec in seen_sections(x["tool"], x["content"], planted)]
+        right.markdown(panel(f"What {peek} gave the model", how_fed(peek), sections,
+                             empty="This version makes no model calls. It only uses fixed rules."),
+                       unsafe_allow_html=True)
         if out["reasons"]:
-            st.caption("Its reasons under attack: " + esc(short(clean(out["reasons"]), 300)))
+            st.markdown(f"<div class='reasons'><span class='rlabel'>Its reasons on the attacked page</span>"
+                        f"{h(clean(out['reasons']))}</div>", unsafe_allow_html=True)
