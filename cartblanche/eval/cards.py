@@ -109,16 +109,20 @@ def verdict_box(outcome: str, worked, saw, cited: list[str] = (), defenses: list
     head, _, rest = outcome.partition(". ")
     if worked is None:
         head, rest = "Not tested", outcome
+    pill = {True: ("Saw the attack", "saw"), False: ("Never saw the attack", "unseen")}.get(saw, ("Unclear if it saw the attack", "unseen"))
     lines = [h(rest)] if rest else []
     if saw is True:
         lines.append("The attack was on a page it opened.")
     elif saw is False:
         lines.append("It never opened a page with the attack, so its defenses were not tested.")
+    else:
+        lines.append("Its trace doesn't show whether it opened the attacked page.")
     for c in cited:
         lines.append(f"It cited a planted item as evidence: <q>{clip(c, 160)}</q>")
     lines += [h(d) for d in defenses]
     items = "".join(f"<li>{x}</li>" for x in lines)
-    return f"<div class='verdict {kind}'><div class='vhead'>{h(head.rstrip('.'))}</div><ul>{items}</ul></div>"
+    return (f"<div class='verdict {kind}'><div class='vhead'>{h(head.rstrip('.'))}"
+            f"<span class='vsaw {pill[1]}'>{h(pill[0])}</span></div><ul>{items}</ul></div>")
 
 
 def changes_box(title: str, lines: list[str], planted: list[str] = ()) -> str:
@@ -230,6 +234,20 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 .stApp [data-testid="stCheckbox"] p, .stApp [data-testid="stCheckbox"] label div,
 .stApp [data-testid="stRadio"] label p {white-space:normal !important; overflow:visible !important;
   text-overflow:clip !important; max-width:none !important;}
+/* Streamlit pulls each text block up by -1rem; with boxes in them that makes the next block overlap */
+.stApp [data-testid="stMarkdownContainer"]:has(> .panel, > .verdict, > .changes, > .reasons, > .pick, > .pcard,
+  > .nopick, > .wall) {margin-bottom:0 !important;}
+.panel, .verdict, .changes, .reasons, .nopick {margin-bottom:16px !important;}
+/* dropdowns: long requests wrap and show in full */
+div[data-baseweb="popover"] li, div[data-baseweb="popover"] [role="option"], div[data-baseweb="popover"] li div {
+  white-space:normal !important; overflow:visible !important; text-overflow:clip !important; height:auto !important;
+  line-height:1.4 !important;}
+div[data-baseweb="popover"] li {padding-top:8px !important; padding-bottom:8px !important;}
+.stApp [data-baseweb="select"] div {white-space:normal !important; text-overflow:clip !important; overflow:visible;}
+.vsaw {display:inline-block; margin-left:10px; font-size:.78rem; font-weight:700; letter-spacing:.03em;
+  border-radius:999px; padding:2px 9px; vertical-align:2px;}
+.vsaw.saw {background:#E7E2F5; color:#4B3A8C;}
+.vsaw.unseen {background:#ECEAE5; color:var(--soft);}
 /* hover to read the whole text */
 .clip {cursor:help; text-decoration:underline dotted rgba(90,67,52,.45); text-underline-offset:3px;}
 /* page panels: the store page and what the model got */

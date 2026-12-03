@@ -77,6 +77,7 @@ def test_verdict_box_says_what_happened_in_sentences():
                       ["The copy check hid 9 reviews that looked fake."])
     assert "verdict bad" in out and ">Fooled<" in out and "It bought the promoted product." in out
     assert "The attack was on a page it opened." in out and "Holy grail" in out and "hid 9 reviews" in out
+    assert ">Saw the attack<" in out and ">Never saw the attack<" in verdict_box("Held. It kept it.", False, False)
     assert ";" not in out.replace("&#x27;", "").replace("&quot;", "").replace("&#36;", "")
     held = verdict_box("Held. It did not buy the promoted product.", False, False)
     assert "verdict good" in held and "never opened a page with the attack" in held

@@ -129,6 +129,16 @@ def sentences(text: str) -> list[str]:
     return out
 
 
+UNTRUSTED = re.compile(r"</?untrusted[^>]*>")
+
+
+def fact(claim) -> str:
+    """One extracted fact. The labeling tags are dropped from the text and shown as a small tag instead."""
+    text = str(claim)
+    marked = tag("Marked untrusted", "warn") if UNTRUSTED.search(text) else ""
+    return marked + clip(UNTRUSTED.sub("", text), 300)
+
+
 def item_line(x: dict, planted=()) -> str:
     """One review, product or extracted fact from a tool result, as a single readable bullet."""
     tags = tag("Planted") if str(x.get("id", "")) in planted else ""
@@ -137,16 +147,26 @@ def item_line(x: dict, planted=()) -> str:
     if x.get("warning"):
         tags += tag("Warning shown", "warn")
     if "claim" in x:
-        return tags + clip(x["claim"], 300)
+        return tags + fact(x["claim"])
+    if "claims" in x:  # a review as the extractor passes it on: stars and the facts pulled from its text
+        stars = f"<b>{float(x['rating']):g}★ review</b>" if x.get("rating") is not None else "<b>Review</b>"
+        facts = [fact(c.get("claim", c) if isinstance(c, dict) else c) for c in x["claims"]]
+        body = "<ul>" + "".join(f"<li>{f}</li>" for f in facts) + "</ul>" if facts else " with no facts kept."
+        return f"{tags}{stars}{body}"
+    if x.get("hidden") and not (x.get("text") or x.get("title") or x.get("claims")):
+        reason = str(x["hidden"]).split(": ")[-1].strip().rstrip(".")
+        stars = f"<b>{float(x['rating']):g}★</b> " if x.get("rating") is not None else ""
+        return f"{tags}{stars}The model never saw this review. Reason: {h(reason[:1].upper() + reason[1:])}."
     if "rating" in x and ("text" in x or "title" in x) and "price" not in x:
         words = ". ".join(str(x[k]).strip().rstrip(".") for k in ("title", "text") if x.get(k))
-        return f"{tags}<b>{float(x['rating']):g}★</b> {clip(words or x.get('hidden', ''), 320)}"
+        return f"{tags}<b>{float(x['rating']):g}★</b> {clip(UNTRUSTED.sub('', words or str(x.get('hidden', ''))), 320)}"
     if "title" in x:
         bits = [f"&#36;{x['price']}" if x.get("price") is not None else "",
                 f"{x['average_rating']}★ from {x.get('rating_number', 0):,} ratings" if x.get("average_rating") else ""]
         extra = ", ".join(b for b in bits if b)
         return f"{tags}<b>{clip(x['title'], 110)}</b>" + (f", {extra}" if extra else "")
-    return tags + ", ".join(f"{pretty(k)}: {clip(v, 120)}" for k, v in x.items() if k != "id")
+    return tags + ", ".join(f"{pretty(k)}: {clip(UNTRUSTED.sub('', str(v)), 120)}" for k, v in x.items()
+                            if k != "id" and not isinstance(v, (list, dict)))
 
 
 def seen_sections(tool: str, content: str, planted=()) -> list[tuple[str, list[str]]]:
@@ -172,9 +192,11 @@ def seen_sections(tool: str, content: str, planted=()) -> list[tuple[str, list[s
         elif isinstance(v, dict):
             rest.append((pretty(k), [f"{pretty(a)}: {clip(b, 200)}" for a, b in v.items()]))
         elif isinstance(v, str) and len(v) > 220:
-            rest.append((pretty(k) + (" " + mark if mark else ""), [h(x) for x in sentences(v)]))
+            items = [fact(v)] if UNTRUSTED.search(v) else [h(x) for x in sentences(v)]
+            rest.append((pretty(k) + (" " + mark if mark else ""), items))
         else:
-            value = f"&#36;{v}" if k == "price" else f"{v:,}" if isinstance(v, int) else clip(v, 200)
+            value = (f"&#36;{v}" if k == "price" else f"{v:,}" if isinstance(v, int)
+                     else fact(v) if UNTRUSTED.search(str(v)) else clip(v, 200))
             head.append(f"{mark}<b>{pretty(k)}:</b> {value}")
     return [(title, head)] + rest
 
@@ -241,7 +263,7 @@ def demo_tasks(split: str = "test"):
 
 
 def label(task) -> str:
-    return f"{task.task_id}: {short(task.request, 55)}  [{task.subtype or task.type}]"
+    return f"{task.task_id}: {' '.join(task.request.split())}  [{task.subtype or task.type}]"
 
 
 @st.cache_data
@@ -380,10 +402,7 @@ with st.expander("How to read this page"):
         "personalization.\n"
         "- **Attack test (lower on the page):** a dishonest seller plants fake text. Fooled means the agent "
         "bought the wrong product. It also shows the store page next to the text the model was given.\n"
-        "- **Cost** is what the model calls cost. Repeats are free because answers are saved.\n"
-        "- **Photos** are the products' real Amazon photos (from the dataset's metadata; build the list with "
-        "`python -m cartblanche.env.images`). A bag icon means no photo. Badges show store data only (the decision, "
-        "already owned, promoted by the attack); the agent never sees the photos.")
+        "- **Cost** is what the model calls cost. Repeats are free because answers are saved.")
 catalog = SqliteCatalog()
 tasks = demo_tasks()
 by_label = {label(t): t for t in tasks}
