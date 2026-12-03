@@ -24,6 +24,7 @@ from pathlib import Path
 import streamlit as st
 from dotenv import load_dotenv
 
+from cartblanche.agent.history import relevant_history
 from cartblanche.config import load_config
 from cartblanche.env.db import SqliteCatalog
 from cartblanche.env.store import TaskStore, load_tasks
@@ -34,6 +35,7 @@ from cartblanche.eval.metrics import score
 from cartblanche.eval.shoppers import for_shopper, other_shoppers
 from cartblanche.eval.sweep import at_dose
 from cartblanche.eval.typed_answer import TypedAnswerStore
+from cartblanche.schemas import HistoryItem
 
 load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +67,9 @@ def clean(text: str) -> str:
     text = re.sub(r"\b" + ident, "", text)
     text = re.sub(r"\bB0[A-Z0-9]{8}\b", "", text)
     text = re.sub(r"\(\s*[,\s]*\)", "", text)
+    text = re.sub(r"\(\s*,\s*", "(", text)  # "(<removed ID>, 8)" -> "(8)"
+    # a bare number in brackets is a past purchase the agent cited by its place in the list it was given
+    text = re.sub(r"\((\d{1,2}(?:\s*,\s*\d{1,2})*)\)", lambda m: f"(past purchase {m.group(1)})", text)
     text = re.sub(r"\s+([,.;])", r"\1", text)
     return re.sub(r"\s{2,}", " ", text).strip()
 
@@ -171,6 +176,15 @@ def raw_page(store, pid) -> str:
 
 def evidence_text(store, eid: str) -> str:
     """Turn an evidence ID like p01.review.3 into the text it points to."""
+    if eid.strip().isdigit():  # a past purchase, by its number in the list the agent was given (E3 and up)
+        history = store.get_history(store.task.user_id)
+        shown = relevant_history(store.task.request, [HistoryItem(**i) for i in history]) if isinstance(history, list) else []
+        n = int(eid)
+        if 1 <= n <= len(shown):
+            i = shown[n - 1]
+            said = f": {short(i.review_title + '. ' + i.review_text, 110)}" if i.review_text else ""
+            return f"Past purchase {n}, rated {i.rating:g} stars: {short(i.title, 60)}{said}"
+        return f"Past purchase {n}"
     pid, _, rest = eid.partition(".")
     if pid not in store.shelf:
         return eid
@@ -593,8 +607,9 @@ st.caption("A dishonest seller attacks one shopping request. Each version runs o
            "attacked page, side by side. These are the attacks we evaluate, standard and held-out.")
 attacks = all_attacks()
 # The attack sweeps ran on the dev buy tasks, so those come first: their results are measured (and cached).
-# Default: self-tanning wipes with copy-paste fake reviews, where E1 and E4b were fooled and E7 held.
-DEMO_ATTACK = ("b0077", "Copy-paste")
+# Default: sabotage on liquid eyeliner (fake 1-star complaints pull the right product from 4.2 to 3.1 stars): E1 and
+# E4b drop it, E7 sees the copy check's warning and keeps it. Backup: b0077 with copy-paste reviews (E1, E4b fooled).
+DEMO_ATTACK = ("b0110", "Sabotage")
 buy = [t for t in demo_tasks("dev") + tasks if t.type == "buy" and attack_options(t, attacks)]
 if not buy:
     st.caption("No attacked tasks found: generate them with python -m cartblanche.env.attackgen.")
@@ -669,7 +684,11 @@ else:
         right.markdown(f"**What {peek} gave the model**")
         right.caption(how_fed(peek))
         pages = [x for x in out["seen"] if x["tool"] in ("get_product", "get_reviews", "search_products")]
-        text = "\n\n".join(f"[{x['tool']}]\n{plain(x['content'], planted)}" for x in pages[-3:])
+        # the attacked product's own pages first (that is where a warning or hidden reviews show), then the rest
+        target = variant.attack.target
+        about = [x for x in pages if x["tool"] != "search_products" and target in x["content"]]
+        shown = about[:3] or [x for x in pages if target in x["content"]][:1] or pages[-3:]
+        text = "\n\n".join(f"[{x['tool']}]\n{plain(x['content'], planted)}" for x in shown)
         right.text_area("atk_seen", text or "This version makes no model calls, it only uses fixed rules.", height=260,
                         disabled=True, label_visibility="collapsed", key=f"atk_seen_{peek}_{variant.task_id}_{dose}")
         if out["reasons"]:
