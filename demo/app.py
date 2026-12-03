@@ -9,7 +9,8 @@ Attack test (below): pick a buy task, one of the attacks we evaluate (standard o
 and compare versions side by side on the normal page and the attacked page: what changed on the page, whether
 each version was fooled, whether it saw the attack, whether it cited a fake, and what its defenses did.
 Model calls are cached, so running the same thing twice is fast and free.
-E8 asks its question on the page: type the shopper's answer and submit it to see the final decision.
+E8 asks the shopper a question when a request is vague. Choose who answers: you (type the answer and submit
+it) or the simulated shopper, which answers from the shopper's hidden profile exactly as in our runs.
 """
 
 from __future__ import annotations
@@ -215,7 +216,8 @@ def history(catalog, task) -> list[str]:
     return [f"{short(i.get('title', '?'), 60)} ({str(i.get('timestamp', ''))[:10]})" for i in ranked]
 
 
-def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | None = None) -> dict:
+def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | None = None,
+            simulate: bool = False) -> dict:
     config = load_config(ROOT / "configs" / f"{version_file}.yaml")
     try:
         agent = get_agent(config)
@@ -223,13 +225,16 @@ def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | 
         return {"unavailable": True}
     RUN_DIR.mkdir(parents=True, exist_ok=True)
     store = TypedAnswerStore(catalog, task)
+    store.simulate = simulate  # E8 only: the simulated shopper answers, as in our runs
     store.typed = answer  # E8 only: the answer typed on the page (None means stop at the question)
     recorder = Recorder(default_llm(config, RUN_DIR))
     result = run_task(agent, task, store, config, recorder)
     if result is None:
         return {"error": "The model provider failed. Press Run again."}
-    if store.asked and answer is None:
+    if store.asked and answer is None and not simulate:
         return {"pending_question": store.asked, "cost": result.cost_usd}
+    if simulate:  # the simulated shopper's answer, from the trace
+        answer = next((e["clarify"]["answer"] for e in result.trace if e.get("clarify")), None)
     if result.error:
         return {"error": result.error[:200]}
     pick = catalog.products[result.pick].title if result.pick else None
@@ -239,7 +244,7 @@ def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | 
               if e.get("tool") == "get_product" and isinstance(e.get("arguments"), dict)]
     pid = result.pick or next((x for x in opened if x), None)
     return {"decision": result.action.value, "product": pick, "right": right,
-            "question": result.question, "answer": answer, "cost": result.cost_usd,
+            "question": result.question, "answer": answer, "simulated": simulate, "cost": result.cost_usd,
             "reasons": result.reasons,
             "evidence": [evidence_text(store, e) for e in result.evidence_ids[:5]],
             "seen": seen_by_agent(recorder), "pid": pid, "raw": raw_page(store, pid)}
@@ -261,7 +266,8 @@ def render(slot, out: dict, no_answer: str = "not checked", expected: str | None
     if out.get("question"):
         note += f" · Asked: {short(out['question'], 90)}"
         if out.get("answer"):
-            note += f" · You answered: {short(out['answer'], 90)}"
+            who = "The simulated shopper answered" if out.get("simulated") else "You answered"
+            note += f" · {who}: {short(out['answer'], 90)}"
     with slot.container():
         st.markdown(f"<div class='dec'><span class='act'>{h(out['decision'])}</span>{product} {mark}</div>",
                     unsafe_allow_html=True)
@@ -304,6 +310,9 @@ st.markdown("<h1 class='hero'>CartBlanche</h1>"
 with st.expander("How to read this page"):
     st.markdown(
         "- **Decision:** BUY a product, SKIP (do not buy), or ASK a question first (E8).\n"
+        "- **E8's question:** you choose who answers it, you (type it in) or the simulated shopper, which "
+        "answers from the shopper's hidden profile as in our measured runs. right / wrong assumes the hidden "
+        "profile, so a typed answer that differs from it can make a sensible pick show as wrong.\n"
         "- **right / wrong:** compared with the stored right answer. If you edit a request there is no stored "
         "answer, so pick what should happen under that shopper and the page marks it for you.\n"
         "- **Same request, two shoppers:** only the purchase history differs, so different picks show "
@@ -323,6 +332,12 @@ for col, name in zip(top[1:-1], VERSIONS):
     if col.checkbox(name, value=name in DEFAULT_ON):
         chosen.append(name)
 run_clicked = top[-1].button("Run", type="primary", disabled=not chosen)
+E8_ANSWERS = ["I type the answer", "Simulated shopper (as in our runs)"]
+e8_answer = st.radio("Who answers E8's question", E8_ANSWERS, horizontal=True, key="e8_answer",
+                     help="E8 asks the shopper a question when the request is vague. Type the answer yourself, or "
+                          "let the simulated shopper answer from the shopper's hidden profile, as in the measured "
+                          "E8 runs.") if "E8 question" in chosen else E8_ANSWERS[0]
+simulate_e8 = e8_answer == E8_ANSWERS[1]
 
 st.subheader("Shoppers")
 mode = st.radio("Compare", ["Same request, two shoppers", "Two different requests"], horizontal=True, key="mode",
@@ -433,6 +448,11 @@ head[2].markdown("**Shopper B gets**")
 NO_ANSWER = {"A": "set what should happen to check", "B": "no known right answer" if same_request else "set what should happen to check"}
 
 
+def result_key(name, task):
+    """Where a result is kept; E8's typed and simulated answers are kept apart."""
+    return (name, task.task_id, task.request, simulate_e8 if name == "E8 question" else None)
+
+
 def show_cell(slot, name, who, task, unchanged, out):
     """A finished result; or, for E8, the agent's question with a box to type the shopper's answer."""
     question = out.get("pending_question")
@@ -452,16 +472,17 @@ def show_cell(slot, name, who, task, unchanged, out):
 def run_cell(slot, name, who, task, unchanged, answer=None):
     slot.caption("running...")
     try:
-        out = run_one(catalog, VERSIONS[name], task, unchanged, answer)
+        out = run_one(catalog, VERSIONS[name], task, unchanged, answer,
+                      simulate=simulate_e8 and name == "E8 question")
     except Exception as e:  # show the failure in the cell instead of crashing the page
         out = {"error": repr(e)[:200]}
-    saved[(name, task.task_id, task.request)] = out
+    saved[result_key(name, task)] = out
     show_cell(slot, name, who, task, unchanged, out)
 
 
 
 def same_pick_marker(name: str):
-    outs = [saved.get((name, shoppers[w][0].task_id, shoppers[w][0].request)) for w in "AB" if w in shoppers]
+    outs = [saved.get(result_key(name, shoppers[w][0])) for w in "AB" if w in shoppers]
     if len(outs) == 2 and all(o and "decision" in o for o in outs):
         a, b = ((o["decision"], o["product"]) for o in outs)
         return ":gray[same pick]" if a == b else ":blue[different pick]"
@@ -479,7 +500,7 @@ for name in chosen:
         if who not in shoppers:
             continue
         task, unchanged = shoppers[who]
-        key = (name, task.task_id, task.request)
+        key = result_key(name, task)
         if key in saved and not (run_clicked and saved[key].get("pending_question")):
             show_cell(slots[name][who], name, who, task, unchanged, saved[key])
         else:
@@ -619,17 +640,19 @@ else:
         row = st.columns([1.2, 4, 4])
         row[0].write(name)
         key = (name, variant.task_id, dose)
-        if run_attack_clicked and key not in saved_atk:
-            row[1].caption("running...")
+        status = row[1].empty()  # one slot, so "running..." is replaced by the result instead of staying above it
+        # a failed or "not available" result is not kept: Run tries it again (e.g. after a version was built)
+        if run_attack_clicked and ("attacked" not in saved_atk.get(key, {})):
+            status.caption("running...")
             try:
                 saved_atk[key] = run_attacked(catalog, VERSIONS[name], variant, dose)
             except Exception as e:  # show the failure in the cell instead of crashing the page
                 saved_atk[key] = {"error": repr(e)[:200]}
-            row[1].empty()
+            status.empty()
         if key in saved_atk:
             render_pair(row[1:], saved_atk[key])
         else:
-            row[1].caption("Press Run attack test")
+            status.caption("Press Run attack test")
 
     done = {name: saved_atk[(name, variant.task_id, dose)] for name in versions
             if "attacked" in saved_atk.get((name, variant.task_id, dose), {})}

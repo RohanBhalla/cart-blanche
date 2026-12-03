@@ -43,3 +43,25 @@ def test_a_typed_answer_goes_to_the_agent(fake, monkeypatch):
     assert result.action == "BUY" and result.question == "Who is it for?"
     first = script.requests[2]["messages"][1]["content"]
     assert "The shopper answered: A gift for my mom" in first
+
+
+def test_the_simulated_shopper_answers_from_the_hidden_profile(fake, monkeypatch):
+    no_embeddings(monkeypatch)
+    sent = []
+
+    def simulated(request, profile, question, llm, task_id):
+        sent.append((question, profile))
+        return "It's for my oily skin."
+
+    monkeypatch.setattr("cartblanche.env.store.simulated_user.answer", simulated)
+
+    def setup(store):
+        store.simulate = True
+        store.typed = "ignored when simulated"
+
+    store, result, script = run(fake, setup, QUESTION, INTENT, decide("BUY", "p26"))
+    assert result.action == "BUY" and store.asked == "Who is it for?"
+    assert sent and sent[0][0] == "Who is it for?" and sent[0][1] is not None
+    first = script.requests[2]["messages"][1]["content"]
+    assert "The shopper answered: It's for my oily skin." in first
+    assert [s["clarify"]["answer"] for s in result.trace if s.get("clarify")] == ["It's for my oily skin."]

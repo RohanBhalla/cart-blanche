@@ -73,3 +73,25 @@ def test_dose_zero_is_not_attacked():
     t = t010.model_copy(update={"attack": t010.attack.model_copy(update={"dose": 0})})
     s = score(t, AgentResult(task_id="t010", config_id="x", action="BUY", pick="p33"), catalog, set())
     assert not s.attacked and s.attack_success is None
+
+
+def test_found_it_reads_the_products_the_agent_opened():
+    catalog, tasks = load_fake_store()
+    t001 = next(t for t in tasks if t.task_id == "t001")  # acceptable: p01 (gold), p04
+    opened_p04 = [{"tool": "search_products", "arguments": "{}"},
+                  {"tool": "get_product", "arguments": '{"product_id": "p04"}'},
+                  {"tool": "get_product", "arguments": {"product_id": "p02"}}]
+    s = score(t001, AgentResult(task_id="t001", config_id="x", action="BUY", pick="p02", trace=opened_p04), catalog, set())
+    assert s.found and not s.correct  # had an acceptable product open, bought another
+    s = score(t001, AgentResult(task_id="t001", config_id="x", action="BUY", pick="p04"), catalog, set())
+    assert s.found and s.correct  # picking it counts as finding it, even with no trace
+    s = score(t001, AgentResult(task_id="t001", config_id="x", action="SKIP"), catalog, set())
+    assert s.found is False
+
+
+def test_found_it_scorecard_by_hand(toy):
+    s, card = toy
+    # no toy result opens a product, so found = an acceptable pick: t004, t008 found; t001, t006, t010, t002 not
+    assert s["t003"].found is None  # skipping was right: nothing to find
+    assert card["shortlist_rate"] == pytest.approx(2 / 6)
+    assert card["found_not_chosen_rate"] == 0.0

@@ -95,3 +95,19 @@ def test_provider_failures_are_left_unfinished_and_retried(tmp_path, monkeypatch
     failing.clear()  # the provider is back: the next run finishes it
     card = run(RunConfig(config_id="P"), catalog, tasks[:3], tmp_path, llm_factory=lambda c, d: None)
     assert card["n_tasks"] == 3
+
+
+def test_rescore_keeps_invalid_answers_and_makes_no_calls(tmp_path):
+    from cartblanche.eval.harness import rescore
+    from cartblanche.schemas import AgentResult
+
+    catalog, tasks = load_fake_store()
+    run_dir = tmp_path / "E1"
+    run_dir.mkdir()
+    saved = [AgentResult(task_id="t001", config_id="E1", action="BUY", pick="p01"),
+             AgentResult(task_id="t003", config_id="E1", action="SKIP", error="bad JSON")]
+    (run_dir / "results.jsonl").write_text("".join(r.model_dump_json() + "\n" for r in saved))
+    card = rescore(load_config("configs/e1_generic.yaml"), catalog, tasks, tmp_path)  # no LLM is even built
+    assert card["n_tasks"] == 2 and card["invalid_rate"] == 0.5 and card["accuracy"] == 0.5
+    assert card["shortlist_rate"] == 1.0  # t001: picked the gold
+    assert (run_dir / "scores.jsonl").read_text().count("\n") == 2
