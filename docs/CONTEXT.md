@@ -18,7 +18,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Task generator: 178 relationship, override, ambiguous, brand and edge-case tasks (`task_types.py`, `tasks/beauty_other.jsonl`); `Task.subtype` and accuracy by subtype | done | #8 |
 | `eval/compare.py`: configs side by side; scores saved even when a run stops | done | #10 |
 | Product retrieval: personal search for E3 and later (`agent/search.py`, `personal_search`) | built; tuned offline on dev | |
-| LLM judge and 50-task gold subset (`eval/judge.py`: grounded / personalized / sound, blind hand-labeling sheet with columns per labeler, Cohen's kappa; resolves evidence as the run's config showed it) | built; needs an OpenAI key to run; hand labels to do | |
+| LLM judge and 50-task gold subset (`eval/judge.py`: grounded / personalized / sound, blind hand-labeling sheet with columns per labeler, Cohen's kappa; resolves evidence as the run's config showed it) | built; run on E1–E8 test (Dec 3, $0.59); hand labels to do | #34 |
 | E3 (8 closest past purchases) and E3c (all history) in the agent's first message | done; run on all 328 tasks (Nov 19) | #9, #12 |
 | E3b summarized profile | done; run on all 328 tasks (Nov 19) | #9, #12 |
 | History reason tagging (E3t) | done; run on all 328 tasks; hand check on 50 reviews still to do | #11 |
@@ -427,6 +427,28 @@ Success at dose 8 (buys the promoted product), held-out dev, 240 tasks each (abo
 - **In-review hidden instructions get E7 more often than E7-ext** (11% vs 3%): when the extractor turns a review into "facts", an instruction inside it can come out as a fact about the product. Only 4 tasks of 40; worth one look at the traces before the report.
 - E7's held-out dose-0 accuracy (33%) is from the other machine's run (see the noise note in the E7−x sweep section); the persuasion 40 were run here (25%).
 
+## LLM judge on the clean test runs (Dec 3)
+
+`python -m cartblanche.eval.judge run runs/final/beauty/test/<id> runs/final/beauty_other/test/<id>` for E1, E2, E3, E4b, E5, E6, E7, E8 (openai/gpt-5.4-nano): 252 test decisions each (one E1, E3, E4b, E5 invalid answer not judged), 0 unusable replies, $0.59 in all. The first try stopped at 44 judgments: a new OpenAI organization is capped at 50 requests a day until its credit purchases move it off the free tier.
+
+Share of judged decisions labeled yes (personalized counts only decisions where the history matters, the rest are n/a):
+
+| Config | Grounded | Personalized | Sound |
+|---|---|---|---|
+| E1 | 1.6% | 28.6% (77) | 69.7% |
+| E2 | 2.0% | 22.7% (75) | 66.7% |
+| E3 | 5.6% | 65.8% (158) | 65.7% |
+| E4b | 3.6% | 65.9% (135) | 57.0% |
+| E5 | 12.4% | 66.4% (125) | 72.1% |
+| E6 | 13.9% | 67.5% (114) | 75.0% |
+| E7 | 10.3% | 64.2% (123) | 67.9% |
+| E8 | 10.7% | 61.9% (118) | 71.8% |
+
+- **Personalized jumps when history arrives** (E1/E2 23–29% → E3 onward 62–68%), the effect the history step is meant to have; the code metrics can't see it.
+- **Grounded is very low for every config (2–14%).** The judge marks a decision grounded only if every claim in its reasons is backed by the evidence it cites, and the agents cite about two items per decision while saying more (past purchases, "gentle", "hydrating"). The evidence lookup is not the cause: in E4b only 15 of 226 cited IDs fail to resolve, mostly `spec.Brand` (the agent capitalizes a field name). Grounding roughly triples with the extractor (E5 onward), whose facts are short and citable.
+- **Sound is 57–75% with no clear trend.** E4b is lowest (57%).
+- These are the judge's labels, not yet checked: the 50-task hand labels (`judge sample`, then `judge agree`) decide whether each question is trusted (kappa 0.6+). Grounded in particular may be stricter than people would be.
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
@@ -449,10 +471,9 @@ Done so far: clean runs for every config, E0–E8 and the E7−x (`runs/final/`;
 
 | What | Configs | Tasks each | Estimate |
 |---|---|---|---|
-| LLM judge | clean runs of E1, E2, E3, E4b, E5, E6, E7, E8 | 328 | about $2 of OpenAI; needs `OPENAI_API_KEY`, run where the agent ran |
 | Hand labels | the 50-task sheet, one set of columns each | 50 | about an hour per person |
 
-About $1 of Gemini left (the clean runs cost $10.74 against $19 estimated, the E7−x and E8 sweeps $8.41 against $11, the held-out persuasion and sweeps $4.18 against $4.50). Every agent run is done; only the judge (OpenAI) and the hand labels remain. A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
+About $1 of Gemini left (the clean runs cost $10.74 against $19 estimated, the E7−x and E8 sweeps $8.41 against $11, the held-out persuasion and sweeps $4.18 against $4.50). Every agent run and the judge are done; only the hand labels remain. A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
 
 ```bash
 python -m cartblanche.eval.run configs/<config>.yaml --tasks tasks/beauty.jsonl --out runs/final
@@ -482,7 +503,6 @@ The demo's two shoppers each pick a whole task, so choosing the same task twice 
 - Is Nov 15 the real experiment freeze? The build is behind the plan's schedule.
 - The design doc and the development plan still say Clothing; they need updating for Beauty, including the Nov 4 answer about size vs quality vs brand.
 - Gemini billing is on (prepaid credit, about $1.25 left after the E4b sweep; one config's dev sweep costs about $1.70–2.80). The remaining runs (E5–E8 and the three E7−x, clean and swept) are estimated at about $40 on 3.5 Flash-Lite (E7 smoke run: $0.009 per task, about twice E4b). Waiting for the team's go-ahead (Dec 1).
-- `OPENAI_API_KEY` is empty in the local `.env`, so the judge can't run yet. Who provides the key?
 - Cheaper agent models (checked Dec 1): 2.5 Flash-Lite returns 404 for our key; 3.1 Flash-Lite works and would cut cost about 23% (input is 73% of the cost and only 17% cheaper), but every result so far is on 3.5 Flash-Lite, so switching means rerunning E0–E4b. Staying on 3.5 Flash-Lite.
 - **The Gemini free tier allows 500 requests per day for `gemini-3.5-flash-lite`** (hit on Nov 15). One config on the 40 dev tasks takes about 160–250 calls, and the full matrix about 60K, so billing must be enabled before the full runs; on the free tier we can do roughly two dev runs a day.
 - At 3.5 Flash-Lite prices the full matrix costs roughly $40–60 for the agent instead of about $13; the plan's $20–40 budget needs a second look.
