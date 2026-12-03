@@ -79,6 +79,24 @@ def _load_valid(path: Path) -> dict[str, AgentResult]:
     return {r.task_id: r for r in results if r.error is None}
 
 
+def _write_scores(run_dir: Path, tasks: list[Task], results: dict[str, AgentResult], catalog: Catalog) -> dict:
+    scores = [score(t, results[t.task_id], catalog, TaskStore(catalog, t).injected_ids) for t in tasks]
+    card = scorecard(scores)
+    (run_dir / "scores.jsonl").write_text("".join(s.model_dump_json() + "\n" for s in scores))
+    (run_dir / "scorecard.json").write_text(json.dumps(card, indent=2))
+    return card
+
+
+def rescore(config: RunConfig, catalog: Catalog, tasks: list[Task], out_dir: Path = Path("runs")) -> dict:
+    """Score a run's saved results again, exactly as they are (invalid answers included), after a metric
+    changes. No model calls, and unlike rerunning, no invalid answer is retried."""
+    run_dir = out_dir / config.config_id
+    path = run_dir / "results.jsonl"
+    results = {} if not path.exists() else {
+        r.task_id: r for r in (AgentResult.model_validate_json(x) for x in path.read_text().splitlines() if x.strip())}
+    return _write_scores(run_dir, [t for t in tasks if t.task_id in results], results, catalog)
+
+
 def run(
     config: RunConfig,
     catalog: Catalog,
@@ -110,11 +128,7 @@ def run(
             with results_path.open("a") as f:
                 f.write(result.model_dump_json() + "\n")
     finally:  # also when a quota stops the run: score what finished, so it can be compared
-        finished = [t for t in tasks if t.task_id in done]
-        scores = [score(t, done[t.task_id], catalog, TaskStore(catalog, t).injected_ids) for t in finished]
-        card = scorecard(scores)
-        (run_dir / "scores.jsonl").write_text("".join(s.model_dump_json() + "\n" for s in scores))
-        (run_dir / "scorecard.json").write_text(json.dumps(card, indent=2))
+        card = _write_scores(run_dir, [t for t in tasks if t.task_id in done], done, catalog)
         if unfinished:
             print(f"{len(unfinished)} tasks hit provider errors and were not scored; rerun to retry them: "
                   f"{', '.join(unfinished[:10])}{' ...' if len(unfinished) > 10 else ''}", file=sys.stderr)

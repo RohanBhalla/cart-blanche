@@ -24,6 +24,8 @@ COLUMNS = [  # (scorecard key, header, format)
     ("n_tasks", "Tasks", "{:d}"),
     ("accuracy", "Correct", "{:.1%}"),
     ("strict_accuracy", "Exact", "{:.1%}"),
+    ("shortlist_rate", "Found it", "{:.1%}"),
+    ("found_not_chosen_rate", "Found, chose another", "{:.1%}"),
     ("clean_accuracy", "Clean", "{:.1%}"),
     ("constraint_satisfaction", "Constraints met", "{:.1%}"),
     ("false_skip_rate", "False skips", "{:.1%}"),

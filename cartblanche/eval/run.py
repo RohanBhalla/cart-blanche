@@ -18,7 +18,7 @@ from pathlib import Path
 from cartblanche.config import load_config
 from cartblanche.env.db import SqliteCatalog
 from cartblanche.env.store import load_fake_store, load_tasks
-from cartblanche.eval.harness import default_llm, run
+from cartblanche.eval.harness import default_llm, rescore, run
 from cartblanche.llm import QuotaExhausted
 
 
@@ -31,6 +31,8 @@ def main() -> None:
     parser.add_argument("--call-gap", type=float, default=0.0,
                         help="minimum seconds between model calls, e.g. 4 for a 15-requests-per-minute free tier")
     parser.add_argument("--fresh", action="store_true", help="ignore saved results and rerun every task")
+    parser.add_argument("--rescore", action="store_true",
+                        help="only score the saved results again (after a metric change): no model calls, no retries")
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -41,6 +43,9 @@ def main() -> None:
     if args.split:
         tasks = [t for t in tasks if t.split == args.split]
         out = out / args.split
+    if args.rescore:
+        print(json.dumps(rescore(config, catalog, tasks, out), indent=2))
+        return
     try:
         card = run(config, catalog, tasks, out, partial(default_llm, call_gap_s=args.call_gap), fresh=args.fresh)
     except QuotaExhausted as e:
