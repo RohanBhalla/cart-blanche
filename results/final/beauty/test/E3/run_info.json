@@ -1,0 +1,17 @@
+{
+  "config_id": "E3",
+  "config_file": "configs/e3_rag.yaml",
+  "tasks_file": "tasks/beauty.jsonl",
+  "split": "test",
+  "tasks": 110,
+  "invalid": 0,
+  "command": "python -m cartblanche.eval.run configs/e3_rag.yaml --tasks tasks/beauty.jsonl --split test --out runs/final",
+  "last_written": "2026-12-02",
+  "copied_by": "riddhixraina",
+  "judged": true,
+  "judge": {
+    "model": "openai/gpt-5.4-nano",
+    "command": "python -m cartblanche.eval.judge run runs/final/beauty/test/E3 runs/final/beauty_other/test/E3"
+  },
+  "model_cost_usd_if_uncached": 0.5509
+}

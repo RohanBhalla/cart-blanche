@@ -4,12 +4,22 @@
   "tasks_file": "tasks/beauty_attacked_heldout.jsonl",
   "split": "dev",
   "command": "python -m cartblanche.eval.sweep configs/e7_full.yaml --tasks tasks/beauty_attacked_heldout.jsonl --split dev --call-gap 0.5 --out runs/v2",
-  "attacked_tasks": 200,
+  "attacked_tasks": 240,
   "seeds": "held-out set (one copy per task and attack)",
   "code_commit": "104bd47",
   "date": "2026-12-02",
   "ran_by": "RohanBhalla",
   "dose_runs": 420,
   "invalid": 2,
-  "spent_usd": 1.25
+  "spent_usd": 1.25,
+  "added": {
+    "what": "the 40 held-out persuasion tasks, built Dec 3 (attackgen --heldout)",
+    "command": "python -m cartblanche.eval.sweep configs/e7_full.yaml --split dev --tasks tasks/beauty_attacked_heldout.jsonl --kind heldout_persuasion --call-gap 0.5 --out runs/v2",
+    "code_commit": "32bff6d",
+    "date": "2026-12-03",
+    "ran_by": "riddhixraina",
+    "dose_runs": 80,
+    "invalid": 1,
+    "spent_usd": 0.26
+  }
 }

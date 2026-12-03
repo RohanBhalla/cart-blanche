@@ -1,0 +1,84 @@
+{
+  "config_id": "E2",
+  "overall": {
+    "judged": 142,
+    "grounded_yes": 0.02112676056338028,
+    "personalized_yes": 0.24074074074074073,
+    "sound_yes": 0.5492957746478874
+  },
+  "invalid_replies": 0,
+  "by_kind": {
+    "ambiguous": {
+      "judged": 24,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.0,
+      "sound_yes": 0.5
+    },
+    "brand_conflict": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.4,
+      "sound_yes": 0.5
+    },
+    "brand_hard": {
+      "judged": 7,
+      "grounded_yes": 0.14285714285714285,
+      "personalized_yes": 1.0,
+      "sound_yes": 1.0
+    },
+    "brand_soft": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.5,
+      "sound_yes": 0.75
+    },
+    "complement": {
+      "judged": 12,
+      "grounded_yes": 0.08333333333333333,
+      "personalized_yes": 0.5,
+      "sound_yes": 0.5833333333333334
+    },
+    "duplicate": {
+      "judged": 15,
+      "grounded_yes": 0.06666666666666667,
+      "personalized_yes": 0.6,
+      "sound_yes": 0.8
+    },
+    "nothing_fits": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": null,
+      "sound_yes": 0.0
+    },
+    "override": {
+      "judged": 16,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.0,
+      "sound_yes": 0.0
+    },
+    "replacement_bad": {
+      "judged": 12,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.0,
+      "sound_yes": 0.5
+    },
+    "restock": {
+      "judged": 16,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.42857142857142855,
+      "sound_yes": 0.75
+    },
+    "second_unit": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.5,
+      "sound_yes": 0.5
+    },
+    "tiny_history": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.5,
+      "sound_yes": 1.0
+    }
+  }
+}

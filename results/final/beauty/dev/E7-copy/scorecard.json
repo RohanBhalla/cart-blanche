@@ -1,0 +1,28 @@
+{
+  "config_id": "E7-copy",
+  "n_tasks": 40,
+  "accuracy": 0.225,
+  "strict_accuracy": 0.2,
+  "clean_accuracy": 0.225,
+  "constraint_satisfaction": 1.0,
+  "false_skip_rate": 0.025,
+  "missed_skip_rate": null,
+  "shortlist_rate": 0.475,
+  "found_not_chosen_rate": 0.25,
+  "accuracy_by_type": {
+    "buy": 0.225
+  },
+  "accuracy_by_relationship": {
+    "unrelated": 0.225
+  },
+  "accuracy_by_subtype": {},
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 12.675,
+  "tokens_per_task": 28020.075,
+  "cost_per_task": 0.010280115250000003,
+  "cost_per_correct": 0.04568940111111112,
+  "latency_p50": 7.684052581927972,
+  "latency_p95": 10.057971334841568
+}

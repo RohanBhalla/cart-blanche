@@ -1,0 +1,17 @@
+{
+  "config_id": "E5",
+  "config_file": "configs/e5_extractor.yaml",
+  "tasks_file": "tasks/beauty_other.jsonl",
+  "split": "test",
+  "tasks": 142,
+  "invalid": 1,
+  "command": "python -m cartblanche.eval.run configs/e5_extractor.yaml --tasks tasks/beauty_other.jsonl --split test --out runs/final",
+  "last_written": "2026-12-02",
+  "copied_by": "riddhixraina",
+  "judged": true,
+  "judge": {
+    "model": "openai/gpt-5.4-nano",
+    "command": "python -m cartblanche.eval.judge run runs/final/beauty/test/E5 runs/final/beauty_other/test/E5"
+  },
+  "model_cost_usd_if_uncached": 1.2154
+}
