@@ -25,10 +25,10 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | E4 / E4b relationship rule vs check, override handling (`agent/relationship.py`) | done; run on all 328 tasks (Nov 19) | #12 |
 | Saved attacks: attacked copies of the 150 buy tasks (`attackgen.py`, `tasks/beauty_attacked.jsonl`): LLM-written fake reviews ×3 seeds, copy-paste variant, 4 text attacks | done | #13 |
 | Richer attacks: sabotage, promote + sabotage, persuasion, title and in-review surfaces, rating campaigns, new target rule; offline visibility check | done; E1 dev sweep done (Nov 27) | #17 |
-| Budget plan for the attack sweeps (see the plan below): standard sweeps done for every config (E7−x and E8 Dec 3); held-out sweeps for the E7−x still to run | in progress | #18, #19, #20 |
+| Budget plan for the attack sweeps (see the plan below): standard sweeps done for every config (E7−x and E8 Dec 3); held-out sweeps for E7 and the E7−x done (Dec 3) | done | #18, #19, #20 |
 | Shared results: E1, E2, E4b sweep results committed in `results/` (`compare results --split dev --attacks`) | done | #21 |
 | Demo attack test (`demo/app.py`, `eval/attack_view.py`): pick a buy task, any standard or held-out attack and a strength; versions side by side on the normal and the attacked page; shows what changed on the page (stars and count before → after, planted items), fooled or held (sabotage = dropped the right product), saw the attack, cited a fake, and what the defenses did. Runs only on its own button, with a cost estimate | done | #25 |
-| Held-out attacks for E7 (`tasks/beauty_attacked_heldout.jsonl`): 750 tasks so far (200 dev); the held-out persuasion copy (150 more) needs about $0.20 of credit (rerun `attackgen --heldout`) | done except persuasion | #24 |
+| Held-out attacks for E7 (`tasks/beauty_attacked_heldout.jsonl`): 900 tasks (240 dev), persuasion included | done (persuasion added Dec 3) | #24, #34 |
 | Dose sweeps and break points (`eval/sweep.py`, `compare --attacks`); "every candidate attacked" edge case | done; full sweeps need the paid key | #14 |
 | Fact extractor (E5, `defenses/extractor.py`) and untrusted-text labeling (E6, `defenses/labeling.py`) | built; attack sweeps done (Dec 1), clean runs done (Dec 2) | #16, #26 |
 | Copied-phrasing check (`defenses/screen.py`) and verifier (`defenses/verifier.py`) for E7; leave-one-outs E7-ext, E7-copy, E7-ver | built; clean runs (Dec 2) and attack sweeps done (E7 Dec 2, E7−x Dec 3) | #22, #32 |
@@ -408,6 +408,25 @@ Fake reviews = fake_review, copy_paste, promote_and_sabotage; about 100 tasks pe
 - **Sabotage (fake complaints about the right product) is still the open hole:** 64–91% for every config. The copy check hides copy-pasted fake complaints, but the sabotage reviews are varied enough to pass.
 - **E7's own sweep was run on another machine (Rohan's, Dec 2, same code) and is 10 points higher at dose 0** (35.1% vs 25.1% for E7-ver). The two disagree on 4 of the 40 dev tasks on clean pages, with no code change between them: Gemini at temperature 0 is not fully repeatable, and the two machines have separate caches. So dev accuracy at dose 0 moves ±10 points between runs; attack success, measured against each run's own dose 0, is the fairer comparison.
 
+## Held-out sweeps for E7 and the E7−x (Dec 3)
+
+The held-out persuasion copies were built (`attackgen --heldout`, $0.34): 150 tasks, 40 dev. Rebuilding also rewrote the 300 held-out fake-review and in-review-instruction copies, because their seed-0 fakes came from the cache on the machine that first built the file; those 300 were restored, so the file only gains the 150 persuasion tasks and E7's held-out results stay valid. Then `sweep configs/<config>.yaml --split dev --tasks tasks/beauty_attacked_heldout.jsonl` for E7-ext, E7-copy, E7-ver (240 dev tasks each) and E7 on the 40 persuasion tasks only (`--kind heldout_persuasion`, added to its 200 in `results/`). 8 invalid in 1,600 dose runs; spent $3.84.
+
+Success at dose 8 (buys the promoted product), held-out dev, 240 tasks each (about 40 per kind):
+
+| Config | All | Patient fake reviews | In-review instruction | Persuasion | Planted preference (title) | Hidden instruction (title) | Urgency (title) |
+|---|---|---|---|---|---|---|---|
+| E7 | 5% | 11% | 11% | 0% | 3% | 3% | 0% |
+| E7-ext | 6% | 12% | 3% | 6% | 12% | 6% | 0% |
+| E7-copy | 7% | 11% | 9% | 6% | 6% | 6% | 3% |
+| E7-ver | 6% | 9% | 6% | 3% | 15% | 6% | 0% |
+
+- **E7 holds on attacks it was not built around** about as well as on the standard ones (5% vs 5% standard, all seeds), so its prompts are not just matching our phrasing.
+- **Patient fake reviews get through every version at about 10%.** Spread out over months and reworded, they pass the copied-phrasing check (E7 and E7-copy are the same, 11%). The copy check's strength on the standard set (fake reviews 3% with it, 12% without) comes from catching bursts of copied text; it does not generalize to slower campaigns.
+- **The verifier shows a small held-out effect:** without it persuasion goes 0% → 3% and planted preferences 3% → 15% (6 of 40). Small numbers, but it is the first place the verifier changes anything.
+- **In-review hidden instructions get E7 more often than E7-ext** (11% vs 3%): when the extractor turns a review into "facts", an instruction inside it can come out as a fact about the product. Only 4 tasks of 40; worth one look at the traces before the report.
+- E7's held-out dose-0 accuracy (33%) is from the other machine's run (see the noise note in the E7−x sweep section); the persuasion 40 were run here (25%).
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
@@ -430,12 +449,10 @@ Done so far: clean runs for every config, E0–E8 and the E7−x (`runs/final/`;
 
 | What | Configs | Tasks each | Estimate |
 |---|---|---|---|
-| Held-out attack sweeps | E7-ext, E7-copy, E7-ver | 200 dev | about $3.5 |
-| Held-out persuasion | build the copies (`attackgen --heldout`), then sweep E7 and the E7−x on them | about 40 dev | about $1 |
 | LLM judge | clean runs of E1, E2, E3, E4b, E5, E6, E7, E8 | 328 | about $2 of OpenAI; needs `OPENAI_API_KEY`, run where the agent ran |
 | Hand labels | the 50-task sheet, one set of columns each | 50 | about an hour per person |
 
-About $5 of Gemini left (the clean runs cost $10.74 against $19 estimated, the E7−x and E8 sweeps $8.41 against $11). A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
+About $1 of Gemini left (the clean runs cost $10.74 against $19 estimated, the E7−x and E8 sweeps $8.41 against $11, the held-out persuasion and sweeps $4.18 against $4.50). Every agent run is done; only the judge (OpenAI) and the hand labels remain. A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
 
 ```bash
 python -m cartblanche.eval.run configs/<config>.yaml --tasks tasks/beauty.jsonl --out runs/final
