@@ -1,0 +1,28 @@
+{
+  "config_id": "E3b",
+  "n_tasks": 110,
+  "accuracy": 0.2818181818181818,
+  "strict_accuracy": 0.24545454545454545,
+  "clean_accuracy": 0.2818181818181818,
+  "constraint_satisfaction": 0.9357798165137615,
+  "false_skip_rate": 0.00909090909090909,
+  "missed_skip_rate": null,
+  "shortlist_rate": 0.39090909090909093,
+  "found_not_chosen_rate": 0.10909090909090909,
+  "accuracy_by_type": {
+    "buy": 0.2818181818181818
+  },
+  "accuracy_by_relationship": {
+    "unrelated": 0.2818181818181818
+  },
+  "accuracy_by_subtype": {},
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 8.5,
+  "tokens_per_task": 18973.936363636363,
+  "cost_per_task": 0.005988682363636365,
+  "cost_per_correct": 0.021250163225806456,
+  "latency_p50": 4.350738876266405,
+  "latency_p95": 5.955186498817056
+}

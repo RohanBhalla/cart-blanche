@@ -1,0 +1,28 @@
+{
+  "config_id": "E3c",
+  "n_tasks": 40,
+  "accuracy": 0.225,
+  "strict_accuracy": 0.2,
+  "clean_accuracy": 0.225,
+  "constraint_satisfaction": 0.975,
+  "false_skip_rate": 0.0,
+  "missed_skip_rate": null,
+  "shortlist_rate": 0.4,
+  "found_not_chosen_rate": 0.175,
+  "accuracy_by_type": {
+    "buy": 0.225
+  },
+  "accuracy_by_relationship": {
+    "unrelated": 0.225
+  },
+  "accuracy_by_subtype": {},
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 8.0,
+  "tokens_per_task": 20901.9,
+  "cost_per_task": 0.005405291249999999,
+  "cost_per_correct": 0.02402351666666666,
+  "latency_p50": 3.305000207852572,
+  "latency_p95": 4.84934183373116
+}
