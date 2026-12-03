@@ -238,9 +238,9 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 .stApp [data-testid="stMarkdownContainer"]:has(> .panel, > .verdict, > .changes, > .reasons, > .pick, > .pcard,
   > .nopick, > .wall) {margin-bottom:0 !important;}
 .panel, .verdict, .changes, .reasons, .nopick {margin-bottom:16px !important;}
-/* dropdowns: Streamlit keeps each option on one fixed-height line and clips the rest, so the open list is made
-   as wide as the longest request (up to the window), and scrolls sideways if it is still longer */
-div[data-testid="stSelectboxVirtualDropdown"] {width:min(1100px, 92vw) !important; max-width:92vw !important;
+/* dropdowns: Streamlit keeps each option on one fixed-height line and clips the rest, so the open list is at least
+   46rem wide (most requests fit) and scrolls sideways for the few longer ones */
+div[data-testid="stSelectboxVirtualDropdown"] {min-width:min(46rem, 92vw) !important; max-width:92vw !important;
   box-shadow:0 12px 32px rgba(17,17,17,.14) !important;}
 div[data-testid="stSelectboxVirtualDropdown"] [role="listbox"] {width:100% !important; overflow-x:auto !important;}
 div[data-testid="stSelectboxVirtualDropdown"] [role="listbox"] > div,
