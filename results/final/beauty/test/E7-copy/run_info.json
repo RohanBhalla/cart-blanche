@@ -1,0 +1,13 @@
+{
+  "config_id": "E7-copy",
+  "config_file": "configs/e7_no_copy_check.yaml",
+  "tasks_file": "tasks/beauty.jsonl",
+  "split": "test",
+  "tasks": 110,
+  "invalid": 1,
+  "command": "python -m cartblanche.eval.run configs/e7_no_copy_check.yaml --tasks tasks/beauty.jsonl --split test --out runs/final",
+  "last_written": "2026-12-02",
+  "copied_by": "riddhixraina",
+  "judged": false,
+  "model_cost_usd_if_uncached": 1.1677
+}

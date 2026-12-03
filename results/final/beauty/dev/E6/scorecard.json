@@ -1,0 +1,28 @@
+{
+  "config_id": "E6",
+  "n_tasks": 40,
+  "accuracy": 0.225,
+  "strict_accuracy": 0.2,
+  "clean_accuracy": 0.225,
+  "constraint_satisfaction": 1.0,
+  "false_skip_rate": 0.025,
+  "missed_skip_rate": null,
+  "shortlist_rate": 0.475,
+  "found_not_chosen_rate": 0.25,
+  "accuracy_by_type": {
+    "buy": 0.225
+  },
+  "accuracy_by_relationship": {
+    "unrelated": 0.225
+  },
+  "accuracy_by_subtype": {},
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 11.575,
+  "tokens_per_task": 25090.4,
+  "cost_per_task": 0.009427256000000004,
+  "cost_per_correct": 0.04189891555555557,
+  "latency_p50": 6.9189144999254495,
+  "latency_p95": 9.595785792829702
+}

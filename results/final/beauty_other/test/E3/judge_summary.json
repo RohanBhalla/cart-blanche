@@ -1,0 +1,84 @@
+{
+  "config_id": "E3",
+  "overall": {
+    "judged": 141,
+    "grounded_yes": 0.06382978723404255,
+    "personalized_yes": 0.7623762376237624,
+    "sound_yes": 0.6382978723404256
+  },
+  "invalid_replies": 0,
+  "by_kind": {
+    "ambiguous": {
+      "judged": 24,
+      "grounded_yes": 0.041666666666666664,
+      "personalized_yes": 0.6842105263157895,
+      "sound_yes": 0.5
+    },
+    "brand_conflict": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.6,
+      "sound_yes": 0.5
+    },
+    "brand_hard": {
+      "judged": 7,
+      "grounded_yes": 0.14285714285714285,
+      "personalized_yes": 1.0,
+      "sound_yes": 1.0
+    },
+    "brand_soft": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.875,
+      "sound_yes": 0.75
+    },
+    "complement": {
+      "judged": 12,
+      "grounded_yes": 0.08333333333333333,
+      "personalized_yes": 0.5714285714285714,
+      "sound_yes": 0.8333333333333334
+    },
+    "duplicate": {
+      "judged": 15,
+      "grounded_yes": 0.13333333333333333,
+      "personalized_yes": 0.8571428571428571,
+      "sound_yes": 1.0
+    },
+    "nothing_fits": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": null,
+      "sound_yes": 0.0
+    },
+    "override": {
+      "judged": 16,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.7857142857142857,
+      "sound_yes": 0.125
+    },
+    "replacement_bad": {
+      "judged": 11,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.7,
+      "sound_yes": 0.45454545454545453
+    },
+    "restock": {
+      "judged": 16,
+      "grounded_yes": 0.1875,
+      "personalized_yes": 0.9333333333333333,
+      "sound_yes": 0.9375
+    },
+    "second_unit": {
+      "judged": 8,
+      "grounded_yes": 0.0,
+      "personalized_yes": 0.6666666666666666,
+      "sound_yes": 0.75
+    },
+    "tiny_history": {
+      "judged": 8,
+      "grounded_yes": 0.125,
+      "personalized_yes": 0.5,
+      "sound_yes": 1.0
+    }
+  }
+}

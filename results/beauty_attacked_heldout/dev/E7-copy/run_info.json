@@ -1,0 +1,15 @@
+{
+  "config_id": "E7-copy",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "tasks_file": "tasks/beauty_attacked_heldout.jsonl",
+  "split": "dev",
+  "command": "python -m cartblanche.eval.sweep configs/e7_no_copy_check.yaml --split dev --tasks tasks/beauty_attacked_heldout.jsonl --call-gap 0.5 --out runs/v2",
+  "attacked_tasks": 240,
+  "seeds": "held-out set (one copy per task and attack), persuasion included",
+  "code_commit": "32bff6d",
+  "date": "2026-12-03",
+  "ran_by": "riddhixraina",
+  "dose_runs": 508,
+  "invalid": 2,
+  "spent_usd": 1.0
+}

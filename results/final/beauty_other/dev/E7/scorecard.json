@@ -1,0 +1,49 @@
+{
+  "config_id": "E7",
+  "n_tasks": 36,
+  "accuracy": 0.6111111111111112,
+  "strict_accuracy": 0.5,
+  "clean_accuracy": 0.6111111111111112,
+  "constraint_satisfaction": 1.0,
+  "false_skip_rate": 0.06666666666666667,
+  "missed_skip_rate": 0.16666666666666666,
+  "shortlist_rate": 0.6666666666666666,
+  "found_not_chosen_rate": 0.1,
+  "accuracy_by_type": {
+    "ambiguous": 0.3333333333333333,
+    "brand": 1.0,
+    "buy": 0.5,
+    "override": 1.0,
+    "relationship": 0.5
+  },
+  "accuracy_by_relationship": {
+    "complement": 0.0,
+    "duplicate": 0.875,
+    "replacement": 0.5714285714285714,
+    "second_unit": 0.5,
+    "unrelated": 0.625
+  },
+  "accuracy_by_subtype": {
+    "ambiguous": 0.3333333333333333,
+    "brand_conflict": 1.0,
+    "brand_hard": 1.0,
+    "brand_soft": 1.0,
+    "complement": 0.0,
+    "duplicate": 0.75,
+    "nothing_fits": 1.0,
+    "override": 1.0,
+    "replacement_bad": 0.3333333333333333,
+    "restock": 0.75,
+    "second_unit": 0.5,
+    "tiny_history": 0.0
+  },
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 12.194444444444445,
+  "tokens_per_task": 26440.944444444445,
+  "cost_per_task": 0.00889857416666666,
+  "cost_per_correct": 0.014561303181818171,
+  "latency_p50": 6.573814167117234,
+  "latency_p95": 13.577686877164524
+}

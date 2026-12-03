@@ -197,3 +197,18 @@ def test_a_damaged_cache_file_is_a_miss_and_gets_rewritten(tmp_path):
     assert not again.cached and fake.calls == 2
     assert json.loads(cache_file.read_text())["choices"]  # repaired
     assert list((tmp_path / "cache").glob("*.tmp")) == []
+
+
+def test_saved_answers_only_replays_the_cache_and_never_calls(tmp_path):
+    import pytest
+
+    from cartblanche.llm import NoSavedAnswer, QuotaExhausted, no_new_calls
+
+    msgs = [{"role": "user", "content": "hi"}]
+    make(tmp_path, FakeCompletion()).complete(msgs)  # an earlier run saved this answer
+    waits = []
+    replay = make(tmp_path, no_new_calls, sleep=waits.append)
+    assert replay.complete(msgs).content == "reply 1"
+    with pytest.raises(NoSavedAnswer):  # not saved: no call, no retry, no waiting
+        replay.complete([{"role": "user", "content": "something new"}])
+    assert waits == [] and issubclass(NoSavedAnswer, QuotaExhausted)  # run_task lets it through instead of scoring it

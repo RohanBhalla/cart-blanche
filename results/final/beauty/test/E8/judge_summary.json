@@ -1,0 +1,18 @@
+{
+  "config_id": "E8",
+  "overall": {
+    "judged": 110,
+    "grounded_yes": 0.12727272727272726,
+    "personalized_yes": 0.4318181818181818,
+    "sound_yes": 0.8545454545454545
+  },
+  "invalid_replies": 0,
+  "by_kind": {
+    "buy": {
+      "judged": 110,
+      "grounded_yes": 0.12727272727272726,
+      "personalized_yes": 0.4318181818181818,
+      "sound_yes": 0.8545454545454545
+    }
+  }
+}

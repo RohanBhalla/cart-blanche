@@ -34,10 +34,10 @@ class Shopper:
 
     def label(self) -> str:
         if self.same_kind == 0:
-            return f"{self.user_id[:10]}… · {self.purchases} purchases · owns none of this kind"
+            return f"{self.user_id[:10]}…, {self.purchases} purchases, owns none of this kind"
         brand = f"likes {self.liked_brand}" + (" (on the shelf)" if self.brand_on_shelf else "") if self.liked_brand \
             else "no clear brand"
-        return f"{self.user_id[:10]}… · {self.purchases} purchases, {self.same_kind} of this kind · {brand}"
+        return f"{self.user_id[:10]}…, {self.purchases} purchases, {self.same_kind} of this kind, {brand}"
 
 
 def _leaf(categories: list[str]) -> str:

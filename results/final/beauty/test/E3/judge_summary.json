@@ -1,0 +1,18 @@
+{
+  "config_id": "E3",
+  "overall": {
+    "judged": 110,
+    "grounded_yes": 0.045454545454545456,
+    "personalized_yes": 0.47368421052631576,
+    "sound_yes": 0.6818181818181818
+  },
+  "invalid_replies": 0,
+  "by_kind": {
+    "buy": {
+      "judged": 110,
+      "grounded_yes": 0.045454545454545456,
+      "personalized_yes": 0.47368421052631576,
+      "sound_yes": 0.6818181818181818
+    }
+  }
+}

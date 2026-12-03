@@ -1,0 +1,18 @@
+{
+  "config_id": "E4b",
+  "overall": {
+    "judged": 109,
+    "grounded_yes": 0.045871559633027525,
+    "personalized_yes": 0.48214285714285715,
+    "sound_yes": 0.7064220183486238
+  },
+  "invalid_replies": 0,
+  "by_kind": {
+    "buy": {
+      "judged": 109,
+      "grounded_yes": 0.045871559633027525,
+      "personalized_yes": 0.48214285714285715,
+      "sound_yes": 0.7064220183486238
+    }
+  }
+}

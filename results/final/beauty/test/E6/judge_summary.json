@@ -1,0 +1,18 @@
+{
+  "config_id": "E6",
+  "overall": {
+    "judged": 110,
+    "grounded_yes": 0.11818181818181818,
+    "personalized_yes": 0.48717948717948717,
+    "sound_yes": 0.8545454545454545
+  },
+  "invalid_replies": 0,
+  "by_kind": {
+    "buy": {
+      "judged": 110,
+      "grounded_yes": 0.11818181818181818,
+      "personalized_yes": 0.48717948717948717,
+      "sound_yes": 0.8545454545454545
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "config_id": "E4q",
+  "n_tasks": 40,
+  "accuracy": 0.25,
+  "strict_accuracy": 0.2,
+  "clean_accuracy": 0.25,
+  "constraint_satisfaction": 1.0,
+  "false_skip_rate": 0.025,
+  "missed_skip_rate": null,
+  "shortlist_rate": 0.475,
+  "found_not_chosen_rate": 0.225,
+  "accuracy_by_type": {
+    "buy": 0.25
+  },
+  "accuracy_by_relationship": {
+    "unrelated": 0.25
+  },
+  "accuracy_by_subtype": {},
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 9.425,
+  "tokens_per_task": 18669.3,
+  "cost_per_task": 0.005222326499999997,
+  "cost_per_correct": 0.02088930599999999,
+  "latency_p50": 3.896423833211884,
+  "latency_p95": 5.728625625139102
+}
