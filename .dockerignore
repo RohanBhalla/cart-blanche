@@ -1,0 +1,13 @@
+# Only what the demo needs goes into the image. Above all .env (API keys) never does.
+*
+!pyproject.toml
+!cartblanche
+!configs
+!tasks
+!demo
+!.streamlit
+!data/cartblanche.sqlite
+!data/images.json
+!cache/llm
+!cache/embeddings
+**/__pycache__

@@ -40,6 +40,15 @@ class QuotaExhausted(RuntimeError):
     """A daily quota or the prepaid credits ran out, or the key was rejected: the run should stop."""
 
 
+class NoSavedAnswer(QuotaExhausted):
+    """Saved-answers-only mode (the public demo): this request is not in the cache, and no new call is made."""
+
+
+def no_new_calls(**request: Any) -> Any:
+    """A completion function that never calls a model: with it, an LLM answers from its cache or raises."""
+    raise NoSavedAnswer("no saved answer for this request")
+
+
 def provider_failed(error: Exception) -> bool:
     """A transient provider failure (rate limit, timeout, outage) that outlasted the retries.
 

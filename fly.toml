@@ -1,0 +1,18 @@
+# Fly.io settings for the public demo (saved answers only). Change `app` if the name is taken.
+app = "cartblanche-demo"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"   # sleeps when nobody is using it, so you pay only while it runs
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 1

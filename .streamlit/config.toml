@@ -1,7 +1,8 @@
+# The demo page's look (streamlit run demo/app.py from the project folder): a light, warm store theme.
 [theme]
 base = "light"
-primaryColor = "#4F46E5"
-backgroundColor = "#F4F5FB"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#1B1F3B"
-font = "sans serif"
+primaryColor = "#111111"
+backgroundColor = "#f3f1ed"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#111111"
+font = "sans serif"  # Arial is set in the page CSS (cartblanche/eval/cards.py)
