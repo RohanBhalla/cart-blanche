@@ -81,23 +81,39 @@ def history_row(title: str, date: str, image: str | None) -> str:
             f"<div><div class='hname'>{h(title)}</div><div class='muted'>{h(date)}</div></div></div>")
 
 
+def changes_box(title: str, lines: list[str], planted: list[str] = ()) -> str:
+    """What the attack did to one product, as a white box with bullets: `lines` are short facts (already-built
+    HTML), each planted item is shown in full with its kind ("review (5 stars)", "bullet", "title" ...) in bold."""
+    items = [f"<li>{line}</li>" for line in lines]
+    for x in planted:
+        kind, _, text = str(x).partition(": ")
+        items.append(f"<li><b>Planted {h(kind)}:</b> {h(text)}</li>" if text else f"<li>{h(x)}</li>")
+    head = f"<div class='ctitle'>{h(title)}</div>"
+    count = f"<div class='ccount'>{len(planted)} planted item{'s' if len(planted) != 1 else ''}</div>" if planted else ""
+    return f"<div class='changes'>{head}{count}<ul>{''.join(items)}</ul></div>"
+
+
 CSS = """
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-:root {--wall:#f3f1ed; --ink:#111111; --soft:#6b6760; --line:#e4e0d8; --card:#ffffff;}
-html, body, [class*="css"], .stApp, .stMarkdown, button, input, textarea, select {
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;}
-html, body, [class*="css"] {font-size: 16px;}
+:root {--wall:#f3f1ed; --ink:#111111; --soft:#5a4334; --line:#e4e0d8; --card:#ffffff;}
+/* Arial everywhere; Streamlit's own icons keep their icon font */
+html, body, .stApp, .stApp *:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded):not(.material-icons) {
+  font-family: Arial, Helvetica, sans-serif !important;}
+html, body, [class*="css"] {font-size: 18px;}
+.stApp p, .stApp li, .stApp label, .stMarkdown {font-size: 1.02rem; line-height: 1.55;}
+/* Streamlit captions and help text: dark warm brown instead of light grey */
+.stApp [data-testid="stCaptionContainer"], .stApp [data-testid="stCaptionContainer"] p, .stApp small,
+.stApp [data-testid="stWidgetLabel"] p {color: var(--soft) !important; opacity: 1 !important; font-size: 1rem !important;}
 .stApp {background: var(--wall); color: var(--ink);}
 header[data-testid="stHeader"], .stDeployButton {display: none;}
 .block-container {padding-top: 1.2rem; padding-bottom: 3rem; max-width: 1440px;}
 .topbar {display:flex; align-items:baseline; justify-content:space-between; gap:1rem; flex-wrap:wrap;
   border-bottom:1px solid var(--line); padding-bottom:.9rem; margin-bottom:1rem;}
 .wordmark {font-size:2.1rem; font-weight:800; letter-spacing:-.04em; color:var(--ink); margin:0; line-height:1;}
-.topnote {color:var(--soft); font-size:.9rem;}
+.topnote {color:var(--soft); font-size:1rem;}
 .tag {color:var(--soft); font-size:1.05rem; margin:.2rem 0 .8rem 0;}
 h2, h3 {font-size:1.55rem !important; font-weight:700 !important; color:var(--ink); letter-spacing:-.02em;
   margin-top:1rem;}
-.eyebrow {text-transform:uppercase; letter-spacing:.12em; font-size:.72rem; color:var(--soft); font-weight:600;
+.eyebrow {text-transform:uppercase; letter-spacing:.12em; font-size:.85rem; color:var(--soft); font-weight:600;
   margin:.4rem 0 .2rem 0;}
 .act {display:inline-block; background:var(--ink); color:#fff; font-weight:700; border-radius:999px;
   padding:2px 12px; margin-right:6px; font-size:.85rem; letter-spacing:.04em;}
@@ -106,7 +122,7 @@ h2, h3 {font-size:1.55rem !important; font-weight:700 !important; color:var(--in
   margin-left:4px;}
 .chip.good {background:#DCF5E4; color:#116B34;}
 .chip.bad {background:#FDE0E0; color:#A3191F;}
-.chip.none {background:#ECEAE5; color:#4d4a44;}
+.chip.none {background:#ECEAE5; color:var(--soft);}
 .vers {font-size:1.1rem; font-weight:700; color:var(--ink);}
 .ask {font-size:1.05rem; font-weight:700; color:var(--ink);}
 .muted {color:var(--soft); font-weight:400;}
@@ -116,7 +132,7 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 /* badges */
 .badges {position:absolute; top:8px; left:8px; display:flex; flex-wrap:wrap; gap:4px; max-width:calc(100% - 16px);}
 .badge {background:rgba(255,255,255,.94); color:var(--ink); border:1px solid var(--line); border-radius:999px;
-  font-size:.68rem; font-weight:600; padding:1px 8px; line-height:1.5; white-space:nowrap;}
+  font-size:.78rem; font-weight:700; padding:2px 9px; line-height:1.5; white-space:nowrap;}
 .badge.dark {background:var(--ink); color:#fff; border-color:var(--ink);}
 .badge.warn {background:#FDE0E0; color:#A3191F; border-color:#F6C4C4;}
 .badge.good {background:#DCF5E4; color:#116B34; border-color:#BFE9CD;}
@@ -126,18 +142,18 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 .ph svg {width:38%; max-width:64px; height:auto;}
 /* product card */
 .pick {display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap;}
-.pcard {width:200px; flex:0 0 200px; background:var(--card); border-radius:16px; overflow:hidden;
+.pcard {width:220px; flex:0 0 220px; margin:0 0 22px 0; background:var(--card); border-radius:16px; overflow:hidden;
   box-shadow:0 1px 2px rgba(17,17,17,.05), 0 8px 24px rgba(17,17,17,.07); transition:transform .2s ease, box-shadow .2s ease;}
 .pcard:hover {transform:translateY(-2px); box-shadow:0 2px 4px rgba(17,17,17,.06), 0 14px 32px rgba(17,17,17,.10);}
 .pimg {position:relative; aspect-ratio:3/4; background:#fff; display:flex; align-items:center; justify-content:center;}
 .pimg img {width:100%; height:100%; object-fit:contain; padding:10px; box-sizing:border-box;}
 .pbody {padding:10px 12px 12px 12px;}
-.pname {font-weight:600; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.rating {font-size:.82rem; margin-top:3px; display:flex; gap:4px; align-items:center;}
-.stars {position:relative; display:inline-block; color:#d9d4ca; letter-spacing:1px; font-size:.85rem; line-height:1;}
+.pname {font-weight:700; font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.rating {font-size:.95rem; margin-top:3px; display:flex; gap:4px; align-items:center;}
+.stars {position:relative; display:inline-block; color:#d9d4ca; letter-spacing:1px; font-size:1rem; line-height:1;}
 .stars .fill {position:absolute; inset:0 auto 0 0; overflow:hidden; white-space:nowrap; color:var(--ink);}
-.pprice {font-weight:700; font-size:1rem; margin-top:4px;}
-.pinfo {flex:1 1 180px; min-width:160px; font-size:.95rem; line-height:1.6;}
+.pprice {font-weight:700; font-size:1.12rem; margin-top:4px;}
+.pinfo {flex:1 1 180px; min-width:160px; font-size:1.02rem; line-height:1.6;}
 .pinfo .big {font-size:1.05rem; margin-bottom:4px;}
 .nopick {background:var(--card); border-radius:16px; padding:14px 16px; box-shadow:0 8px 24px rgba(17,17,17,.06);}
 /* shelf */
@@ -152,16 +168,24 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
 .board {height:12px; background:#fff; border-radius:2px; margin:0 4px 12px 4px;
   box-shadow:0 12px 20px -8px rgba(60,50,35,.28), 0 2px 3px rgba(60,50,35,.08);}
 .sitem {text-align:center;}
-.sname {font-size:.8rem; font-weight:500; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+.sname {font-size:.92rem; font-weight:600; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
   overflow:hidden; line-height:1.25; min-height:2.5em;}
-.sprice {font-size:.85rem; font-weight:700; margin-top:2px;}
+.sprice {font-size:1rem; font-weight:700; margin-top:2px;}
 /* history rows */
 .hrow {display:flex; gap:10px; align-items:center; margin:6px 0;}
 .himg {width:44px; height:44px; flex:0 0 44px; background:#fff; border-radius:10px; overflow:hidden;
   border:1px solid var(--line); display:flex; align-items:center; justify-content:center;}
 .himg img {width:100%; height:100%; object-fit:contain;}
 .himg .ph svg {width:60%;}
-.hname {font-size:.85rem; font-weight:500; line-height:1.25;}
-@media (max-width: 900px) {.sgrid {gap:10px; padding:0 8px;} .pcard {width:170px; flex-basis:170px;}}
+.hname {font-size:.98rem; font-weight:600; line-height:1.25;}
+/* what the attack changed */
+.changes {background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 18px 10px 18px;
+  margin:0 0 14px 0; box-shadow:0 4px 14px rgba(17,17,17,.05);}
+.ctitle {font-weight:700; font-size:1.08rem; color:var(--ink);}
+.ccount {color:var(--soft); font-size:.95rem; margin-top:2px;}
+.changes ul {margin:.5rem 0 .2rem 0; padding-left:1.2rem; max-height:340px; overflow-y:auto;}
+.changes li {margin:0 0 .5rem 0; line-height:1.5; font-size:1rem; color:var(--ink);}
+.changes li b {color:#8a2a12;}
+@media (max-width: 900px) {.sgrid {gap:10px; padding:0 8px;} .pcard {width:180px; flex-basis:180px;}}
 @media (prefers-reduced-motion: reduce) {.pcard, .pcard:hover {transition:none; transform:none;}}
 """

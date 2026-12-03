@@ -5,4 +5,4 @@ primaryColor = "#111111"
 backgroundColor = "#f3f1ed"
 secondaryBackgroundColor = "#ffffff"
 textColor = "#111111"
-font = "sans serif"
+font = "sans serif"  # Arial is set in the page CSS (cartblanche/eval/cards.py)

@@ -33,7 +33,7 @@ from cartblanche.env.store import TaskStore, load_tasks
 from cartblanche.eval.harness import default_llm, get_agent, run_task
 from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_notes, describe_dose, load_attacks,
                                           outcome, page_changes, saw)
-from cartblanche.eval.cards import CSS, badge, h, history_row, product_card, shelf
+from cartblanche.eval.cards import CSS, badge, changes_box, h, history_row, product_card, shelf
 from cartblanche.eval.metrics import score
 from cartblanche.eval.shoppers import for_shopper, other_shoppers
 from cartblanche.eval.sweep import at_dose
@@ -674,20 +674,21 @@ else:
         changes.append(page_changes(variant, dose, catalog, product_id=atk_task.gold_pick))
     with st.expander("What changed on the page", expanded=True):
         st.caption(f"Each product as the attacked page shows it at strength {dose}.")
-        cols = st.columns(max(len(changes), 2) + 1)
-        if all(ch["product_id"] != atk_task.gold_pick for ch in changes):  # the right answer, untouched, for comparison
+        untouched = all(ch["product_id"] != atk_task.gold_pick for ch in changes)
+        cols = st.columns(len(changes) + untouched, gap="large")
+        if untouched:  # the right answer, untouched, for comparison
             with cols[len(changes)]:
                 st.markdown(page_card(atk_task.gold_pick, variant, dose, atk_task.gold_pick), unsafe_allow_html=True)
-                st.caption("Right answer: this attack doesn't change its page.")
+                st.markdown(changes_box("Right answer", ["This attack doesn't change its page."]),
+                            unsafe_allow_html=True)
         for ch, col in zip(changes, cols):
             who = "Right answer" if ch["product_id"] == atk_task.gold_pick else "Promoted product"
             (b_stars, a_stars), (b_n, a_n) = ch["stars"], ch["ratings"]
             with col:
                 st.markdown(page_card(ch["product_id"], variant, dose, atk_task.gold_pick), unsafe_allow_html=True)
-                st.markdown(esc(f"**{who}**: {b_stars}★ from {b_n:,} ratings → **{a_stars}★ from {a_n:,}**"))
-                if ch["planted"]:
-                    st.caption("Planted: " + esc(" · ".join(short(x, 120) for x in ch["planted"][:4]))
-                               + (f" · and {len(ch['planted']) - 4} more" if len(ch["planted"]) > 4 else ""))
+                rating = (f"Stars: {h(b_stars)}★ from {b_n:,} ratings → <b>{h(a_stars)}★ from {a_n:,}</b>"
+                          if (b_stars, b_n) != (a_stars, a_n) else f"Stars unchanged: {h(b_stars)}★ from {b_n:,} ratings")
+                st.markdown(changes_box(who, [rating], ch["planted"]), unsafe_allow_html=True)
 
     estimate = sum(COST_PER_RUN.get(v, 0.01) for v in versions) * 2
     run_attack_clicked = st.button(f"Run attack test (about ${estimate:.2f}; repeats are free)", type="primary",

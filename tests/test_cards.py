@@ -1,6 +1,6 @@
 """HTML pieces for the demo page: cards and shelves show the real data and escape seller text."""
 
-from cartblanche.eval.cards import badge, history_row, photo, product_card, shelf, stars
+from cartblanche.eval.cards import badge, changes_box, history_row, photo, product_card, shelf, stars
 
 URL = "https://m.media-amazon.com/images/I/a.jpg"
 EVIL = "<script>alert('x')</script> Shampoo $5 off"
@@ -46,3 +46,12 @@ def test_shelf_puts_products_in_rows_with_name_and_price():
 def test_history_row_escapes_the_title():
     html = history_row("<b>Lotion</b>", "2022-01-05", None)
     assert "&lt;b&gt;Lotion" in html and "2022-01-05" in html
+
+
+def test_changes_box_lists_every_planted_item_in_full_as_bullets():
+    planted = [f"review (5 stars): Holy grail {i}. " + "Long text " * 30 for i in range(6)] + ["bullet: " + EVIL]
+    out = changes_box("Promoted product", ["Stars: 4.1★ → <b>4.4★</b>"], planted)
+    assert out.count("<li>") == 8 and "7 planted items" in out  # one line for the stars, one per planted item
+    assert "<b>Planted review (5 stars):</b> Holy grail 5." in out and ("Long text " * 30).strip() in out  # not cut
+    assert "<script>" not in out and "&lt;script&gt;" in out and "<b>4.4★</b>" in out
+    assert "planted" not in changes_box("Right answer", ["This attack doesn't change its page."])
