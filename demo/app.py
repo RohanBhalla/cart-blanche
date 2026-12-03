@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 from pathlib import Path
 
@@ -31,6 +32,7 @@ from cartblanche.env.db import SqliteCatalog
 from cartblanche.env.images import load as load_images
 from cartblanche.env.store import TaskStore, load_tasks
 from cartblanche.eval.harness import default_llm, get_agent, run_task
+from cartblanche.llm import NoSavedAnswer, no_new_calls
 from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_notes, describe_dose, load_attacks,
                                           outcome, page_changes, saw)
 from cartblanche.eval.cards import (CSS, badge, changes_box, clip, h, history_row, panel, product_card, shelf, tag,
@@ -43,6 +45,18 @@ from cartblanche.eval.typed_answer import TypedAnswerStore
 load_dotenv()
 ROOT = Path(__file__).resolve().parent.parent
 RUN_DIR = ROOT / "runs" / "demo"
+# The public deployment sets CARTBLANCHE_SAVED_ONLY=1: it replays saved answers and never calls a model (no key,
+# no cost). A request or version nobody has run yet shows NO_SAVED.
+SAVED_ONLY = os.environ.get("CARTBLANCHE_SAVED_ONLY") == "1"
+NO_SAVED = ("No saved answer for this one. This public demo replays runs we already made, so it never calls a "
+            "model. Try the default request and attack, or the versions ticked by default.")
+
+
+def demo_llm(config):
+    llm = default_llm(config, RUN_DIR)
+    if SAVED_ONLY:
+        llm.completion_fn = no_new_calls
+    return llm
 
 VERSIONS = {
     "E0 rules": "e0_rules",
@@ -321,8 +335,11 @@ def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | 
     store = TypedAnswerStore(catalog, task)
     store.simulate = simulate  # E8 only: the simulated shopper answers, as in our runs
     store.typed = answer  # E8 only: the answer typed on the page (None means stop at the question)
-    recorder = Recorder(default_llm(config, RUN_DIR))
-    result = run_task(agent, task, store, config, recorder)
+    recorder = Recorder(demo_llm(config))
+    try:
+        result = run_task(agent, task, store, config, recorder)
+    except NoSavedAnswer:
+        return {"no_saved": True}
     if result is None:
         return {"error": "The model provider failed. Press Run again."}
     if store.asked and answer is None and not simulate:
@@ -350,6 +367,9 @@ def render(slot, out: dict, no_answer: str = "not checked", expected: str | None
     the decision alone when nothing was picked. `has` is what the shopper already owns."""
     if out.get("unavailable"):
         slot.caption("Not available yet")
+        return
+    if out.get("no_saved"):
+        slot.caption(NO_SAVED)
         return
     if "error" in out:
         slot.error(short(out["error"], 120))
@@ -390,6 +410,9 @@ st.markdown("<div class='topbar'><div class='wordmark'><span class='mark'>🛒</
             "<div class='topnote'>Amazon Reviews 2023<br>Beauty &amp; Personal Care</div></div>"
             "<div class='tag'>A shopping agent you can test: pick two shoppers, tick the versions, press Run.</div>",
             unsafe_allow_html=True)
+if SAVED_ONLY:
+    st.info("This public demo replays runs we already made, so it never calls a model and costs nothing. "
+            "The default request and attack always work. Anything nobody has run yet says so.")
 with st.expander("How to read this page"):
     st.markdown(
         "- **Decision:** BUY a product, SKIP (do not buy), or ASK a question first (E8).\n"
@@ -635,8 +658,11 @@ def run_attacked(catalog, version_file: str, variant, dose: int) -> dict:
     for d in (0, dose):
         task = at_dose(variant, d)
         store = TaskStore(catalog, task)
-        rec = Recorder(default_llm(config, RUN_DIR))
-        res = run_task(agent, task, store, config, rec)
+        rec = Recorder(demo_llm(config))
+        try:
+            res = run_task(agent, task, store, config, rec)
+        except NoSavedAnswer:
+            return {"no_saved": True}
         if res is None:
             return {"error": "The model provider failed. Press Run attack test again."}
         runs[d] = (task, store, res, seen_by_agent(rec))
@@ -674,6 +700,9 @@ def page_card(pid: str, variant, dose: int, gold_id: str, first: list[str] = ())
 def render_pair(cells, out: dict, variant=None, dose: int = 0, gold_id: str = "") -> None:
     if out.get("unavailable"):
         cells[0].caption("Not available yet")
+        return
+    if out.get("no_saved"):
+        cells[0].caption(NO_SAVED)
         return
     if "error" in out:
         cells[0].error(short(out["error"], 120))
@@ -749,7 +778,8 @@ else:
                 st.markdown(changes_box(who, [rating], ch["planted"]), unsafe_allow_html=True)
 
     estimate = sum(COST_PER_RUN.get(v, 0.01) for v in versions) * 2
-    run_attack_clicked = st.button(f"Run attack test (about ${estimate:.2f}; repeats are free)", type="primary",
+    run_label = "Run attack test" if SAVED_ONLY else f"Run attack test (about ${estimate:.2f}, repeats are free)"
+    run_attack_clicked = st.button(run_label, type="primary",
                                    disabled=not versions, key="atk_run")
     saved_atk = st.session_state.setdefault("atk_out", {})
     head = st.columns([1.2, 4, 4])

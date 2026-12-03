@@ -94,3 +94,21 @@ def test_attack_run_replaces_running_and_retries_a_stale_not_available(monkeypat
     captions = [c.value for c in at.caption]
     assert not any("running..." in c or "Not available" in c for c in captions)
     assert any("class='verdict" in m.value for m in at.markdown)
+
+
+def test_the_public_demo_replays_saved_answers_and_never_calls_a_model(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setenv("CARTBLANCHE_SAVED_ONLY", "1")
+    monkeypatch.setattr("litellm.completion", lambda **kw: pytest.fail("a model was called"))
+    at = AppTest.from_file(str(ROOT / "demo" / "app.py"), default_timeout=300)
+    at.run()
+    assert any("replays runs we already made" in i.value for i in at.info)
+    box = next(t for t in at.text_area if t.key and t.key.startswith("req_same_"))
+    box.set_value("A request nobody has ever run: a purple shampoo for a cat, under $3")
+    at.run()
+    for c in at.checkbox:
+        c.set_value(c.label == "E1 tools")  # a model version, with nothing saved for this request
+    next(b for b in at.button if b.label == "Run").click()
+    at.run()
+    assert not at.exception
+    assert any("No saved answer for this one" in c.value for c in at.caption)
