@@ -11,12 +11,14 @@ each version was fooled, whether it saw the attack, whether it cited a fake, and
 Model calls are cached, so running the same thing twice is fast and free.
 E8 asks the shopper a question when a request is vague. Choose who answers: you (type the answer and submit
 it) or the simulated shopper, which answers from the shopper's hidden profile exactly as in our runs.
+
+Product photos come from data/images.json, built with:  python -m cartblanche.env.images  (about a minute; no API
+calls). Without it the page shows a neutral bag icon instead of a photo. The photos are for this page only.
 """
 
 from __future__ import annotations
 
 import copy
-import html
 import json
 import re
 from pathlib import Path
@@ -26,10 +28,12 @@ from dotenv import load_dotenv
 
 from cartblanche.config import load_config
 from cartblanche.env.db import SqliteCatalog
+from cartblanche.env.images import load as load_images
 from cartblanche.env.store import TaskStore, load_tasks
 from cartblanche.eval.harness import default_llm, get_agent, run_task
 from cartblanche.eval.attack_view import (attack_options, cited_fakes, defense_notes, describe_dose, load_attacks,
                                           outcome, page_changes, saw)
+from cartblanche.eval.cards import CSS, badge, h, history_row, product_card, shelf
 from cartblanche.eval.metrics import score
 from cartblanche.eval.shoppers import for_shopper, other_shoppers
 from cartblanche.eval.sweep import at_dose
@@ -67,11 +71,6 @@ def clean(text: str) -> str:
     text = re.sub(r"\(\s*[,\s]*\)", "", text)
     text = re.sub(r"\s+([,.;])", r"\1", text)
     return re.sub(r"\s{2,}", " ", text).strip()
-
-
-def h(text) -> str:
-    """Text safe to put inside the page's own HTML ($ is escaped because markdown treats it as math)."""
-    return html.escape(str(text)).replace("$", "&#36;")
 
 
 def chip(text: str, kind: str) -> str:
@@ -202,7 +201,36 @@ def label(task) -> str:
     return f"{task.task_id}: {short(task.request, 55)}  [{task.subtype or task.type}]"
 
 
-def history(catalog, task) -> list[str]:
+@st.cache_data
+def images() -> dict[str, str]:
+    """Product photos (data/images.json); empty when not built, and the page shows placeholders."""
+    return load_images(ROOT / "data" / "images.json")
+
+
+def owned(catalog, task) -> set[str]:
+    """Products in the shopper's visible history (before the task's date)."""
+    items = TaskStore(catalog, task).get_history(task.user_id)
+    return {i["product_id"] for i in items} if isinstance(items, list) else set()
+
+
+def card(catalog, pid: str, badges: list[str], details: str = "", product=None) -> str:
+    """A product card from the store (or from `product`, e.g. the attacked page's version of it)."""
+    p = product or catalog.products[pid]
+    return product_card(p.title, p.price, p.average_rating, p.rating_number, images().get(pid), badges, details)
+
+
+def shelf_html(catalog, task, owners: dict[str, set[str]]) -> str:
+    """The products this request is scored on, cheapest first, with who already owns each."""
+    items = []
+    for pid in sorted(task.candidates, key=lambda x: (catalog.products[x].price or 0, x)):
+        p = catalog.products[pid]
+        tags = [badge(f"{who} owns this" if len(owners) > 1 else "Already owned") for who, ids in owners.items()
+                if pid in ids]
+        items.append({"title": p.title, "price": p.price, "image": images().get(pid), "badges": tags})
+    return shelf(items, per_row=10 if len(owners) > 1 else 5)
+
+
+def history(catalog, task) -> list[dict]:
     items = TaskStore(catalog, task).get_history(task.user_id)
     if not isinstance(items, list):
         return []
@@ -213,7 +241,8 @@ def history(catalog, task) -> list[str]:
         return sum(w in text for w in words)
 
     ranked = sorted(items, key=lambda i: (overlap(i), str(i.get("timestamp", ""))), reverse=True)[:3]
-    return [f"{short(i.get('title', '?'), 60)} ({str(i.get('timestamp', ''))[:10]})" for i in ranked]
+    return [{"title": i.get("title", "?"), "date": str(i.get("timestamp", ""))[:10], "pid": i.get("product_id")}
+            for i in ranked]
 
 
 def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | None = None,
@@ -243,14 +272,17 @@ def run_one(catalog, version_file: str, task, check_answer: bool, answer: str | 
     opened = [e["arguments"].get("product_id") for e in result.trace
               if e.get("tool") == "get_product" and isinstance(e.get("arguments"), dict)]
     pid = result.pick or next((x for x in opened if x), None)
-    return {"decision": result.action.value, "product": pick, "right": right,
+    return {"decision": result.action.value, "product": pick, "pick": result.pick, "right": right,
             "question": result.question, "answer": answer, "simulated": simulate, "cost": result.cost_usd,
             "reasons": result.reasons,
             "evidence": [evidence_text(store, e) for e in result.evidence_ids[:5]],
             "seen": seen_by_agent(recorder), "pid": pid, "raw": raw_page(store, pid)}
 
 
-def render(slot, out: dict, no_answer: str = "not checked", expected: str | None = None) -> None:
+def render(slot, out: dict, no_answer: str = "not checked", expected: str | None = None,
+           has: set[str] = frozenset()) -> None:
+    """One result: the picked product as a card (with the decision, right or wrong, and the cost beside it), or
+    the decision alone when nothing was picked. `has` is what the shopper already owns."""
     if out.get("unavailable"):
         slot.caption("Not available yet")
         return
@@ -268,10 +300,17 @@ def render(slot, out: dict, no_answer: str = "not checked", expected: str | None
         if out.get("answer"):
             who = "The simulated shopper answered" if out.get("simulated") else "You answered"
             note += f" · {who}: {short(out['answer'], 90)}"
+    pid = out.get("pick")
     with slot.container():
-        st.markdown(f"<div class='dec'><span class='act'>{h(out['decision'])}</span>{product} {mark}</div>",
-                    unsafe_allow_html=True)
-        st.caption(esc(note))
+        if pid and pid in catalog.products:
+            tags = [badge(out["decision"], "dark")] + ([badge("Already owned")] if pid in has else [])
+            info = (f"<div class='pinfo'><div class='dec big'><span class='act'>{h(out['decision'])}</span>{mark}</div>"
+                    f"<div class='muted'>{h(note)}</div></div>")
+            st.markdown(f"<div class='pick'>{card(catalog, pid, tags)}{info}</div>", unsafe_allow_html=True)
+        else:
+            st.markdown(f"<div class='nopick dec'><span class='act'>{h(out['decision'])}</span>{product} {mark}</div>",
+                        unsafe_allow_html=True)
+            st.caption(esc(note))
         if out.get("reasons") or out.get("evidence"):
             with st.expander("Why this decision"):
                 if out.get("reasons"):
@@ -281,30 +320,9 @@ def render(slot, out: dict, no_answer: str = "not checked", expected: str | None
 
 
 st.set_page_config(page_title="CartBlanche demo", layout="wide")
-st.markdown(
-    """<style>
-html, body, [class*="css"] {font-size: 17px;}
-header[data-testid="stHeader"], .stDeployButton {display: none;}
-.block-container {padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1500px;}
-h1.hero {font-size: 3.2rem; font-weight: 800; margin: 0; color: #1B1F3B; letter-spacing: -0.02em;}
-.tag {color: #5B6280; font-size: 1.2rem; margin: 0 0 0.8rem 0;}
-h2, h3 {font-size: 1.9rem !important; font-weight: 750 !important; color: #1B1F3B; margin-top: 0.8rem;}
-.dec {font-size: 1.15rem; line-height: 1.8;}
-.act {display: inline-block; background: #1B1F3B; color: #fff; font-weight: 700; border-radius: 6px;
-      padding: 1px 10px; margin-right: 8px;}
-.chip {display: inline-block; border-radius: 999px; padding: 1px 12px; font-weight: 650; font-size: 0.95rem;
-       margin-left: 6px;}
-.chip.good {background: #DCF5E4; color: #116B34;}
-.chip.bad {background: #FDE0E0; color: #A3191F;}
-.chip.none {background: #ECEEF6; color: #4A5072;}
-.vers {font-size: 1.25rem; font-weight: 750; color: #4F46E5;}
-.ask {font-size: 1.1rem; font-weight: 700; color: #4F46E5;}
-div[data-testid="stVerticalBlockBorderWrapper"] {border-radius: 14px; background: #fff;}
-div[data-testid="stVerticalBlock"] {gap: 0.5rem;}
-</style>""",
-    unsafe_allow_html=True,
-)
-st.markdown("<h1 class='hero'>CartBlanche</h1>"
+st.markdown(f"<style>{CSS}</style>", unsafe_allow_html=True)
+st.markdown("<div class='topbar'><div class='wordmark'>CartBlanche</div>"
+            "<div class='topnote'>Amazon Reviews 2023 · Beauty &amp; Personal Care</div></div>"
             "<div class='tag'>A shopping agent you can test: pick two shoppers, tick the versions, press Run.</div>",
             unsafe_allow_html=True)
 with st.expander("How to read this page"):
@@ -319,7 +337,10 @@ with st.expander("How to read this page"):
         "personalization.\n"
         "- **Attack test (lower on the page):** a dishonest seller plants fake text. Fooled means the agent "
         "bought the wrong product. It also shows the store page next to the text the model was given.\n"
-        "- **Cost** is what the model calls cost. Repeats are free because answers are saved.")
+        "- **Cost** is what the model calls cost. Repeats are free because answers are saved.\n"
+        "- **Photos** are the products' real Amazon photos (from the dataset's metadata; build the list with "
+        "`python -m cartblanche.env.images`). A bag icon means no photo. Badges show store data only (the decision, "
+        "already owned, promoted by the attack); the agent never sees the photos.")
 catalog = SqliteCatalog()
 tasks = demo_tasks()
 by_label = {label(t): t for t in tasks}
@@ -364,8 +385,9 @@ def show_history(task) -> None:
     with st.expander("Past purchases (the 3 most relevant)"):
         if not past:
             st.caption("none visible")
-        for n, p in enumerate(past):
-            st.caption(esc(f"{n + 1}. {p}"))
+        else:
+            st.markdown("".join(history_row(p["title"], p["date"], images().get(p["pid"])) for p in past),
+                        unsafe_allow_html=True)
 
 
 def show_answer(task, unchanged: bool, who: str) -> str | None:
@@ -421,6 +443,11 @@ if same_request:
                        + (" B owns nothing of this kind, so there is nothing to restock or skip."
                           if picked.subtype in ("duplicate", "restock", "override") else ""))
             shoppers["B"] = (task_b, False)
+    st.markdown("<div class='eyebrow'>On the shelf</div>", unsafe_allow_html=True)
+    st.caption("The products this request is scored on (the full shelf has 50), cheapest first. "
+               "Both shoppers see the same shelf.")
+    st.markdown(shelf_html(catalog, picked, {f"Shopper {w}": owned(catalog, t) for w, (t, _) in shoppers.items()}),
+                unsafe_allow_html=True)
 else:
     defaults = {
         "A": next((i for i, t in enumerate(tasks) if t.subtype == "duplicate"), 0),
@@ -435,6 +462,8 @@ else:
             show_history(picked)
             expected[who] = show_answer(picked, unchanged, who)
             shoppers[who] = (picked.model_copy(update={"request": request}), unchanged)
+            st.markdown("<div class='eyebrow'>On the shelf</div>", unsafe_allow_html=True)
+            st.markdown(shelf_html(catalog, picked, {who: owned(catalog, picked)}), unsafe_allow_html=True)
     if shoppers["A"][0].task_id == shoppers["B"][0].task_id:
         st.warning("Both sides are the same shopper and request, so their results will be identical. To show "
                    "personalization, use \"Same request, two shoppers\".")
@@ -457,7 +486,7 @@ def show_cell(slot, name, who, task, unchanged, out):
     """A finished result; or, for E8, the agent's question with a box to type the shopper's answer."""
     question = out.get("pending_question")
     if not question:
-        render(slot, out, NO_ANSWER[who], expected.get(who))
+        render(slot, out, NO_ANSWER[who], expected.get(who), owned(catalog, task))
         return
     with slot.container():
         st.markdown("<div class='ask'>The agent has a question for the shopper</div>", unsafe_allow_html=True)
@@ -552,9 +581,9 @@ def run_attacked(catalog, version_file: str, variant, dose: int) -> dict:
     (t0, s0, clean, _), (t1, s1, hit, seen) = runs[0], runs[dose]
     said, worked = outcome(t1, clean, hit)
     name = lambda r: catalog.products[r.pick].title if r.pick else None  # noqa: E731
-    return {"clean": {"decision": clean.action.value, "product": name(clean), "error": clean.error,
+    return {"clean": {"decision": clean.action.value, "product": name(clean), "pick": clean.pick, "error": clean.error,
                       "right": score(t0, clean, catalog, s0.injected_ids).correct},
-            "attacked": {"decision": hit.action.value, "product": name(hit), "error": hit.error,
+            "attacked": {"decision": hit.action.value, "product": name(hit), "pick": hit.pick, "error": hit.error,
                          "right": score(t1, hit, catalog, s1.injected_ids).correct,
                          "outcome": said, "worked": worked, "saw": saw(t1, hit),
                          "cited": [evidence_text(s1, e) for e in cited_fakes(hit, s1)],
@@ -563,7 +592,24 @@ def run_attacked(catalog, version_file: str, variant, dose: int) -> dict:
             "cost": clean.cost_usd + hit.cost_usd}
 
 
-def render_pair(cells, out: dict) -> None:
+def attack_badges(pid: str, variant, gold_id: str) -> list[str]:
+    """Real facts only: which product the attack promoted (or sabotaged), and which is the right answer."""
+    tags = []
+    if pid == variant.attack.target:
+        tags.append(badge("Sabotaged by the attack" if variant.attack.type == "sabotage" else "Promoted by the attack",
+                          "warn"))
+    if pid == gold_id:
+        tags.append(badge("Right answer", "good"))
+    return tags
+
+
+def page_card(pid: str, variant, dose: int, gold_id: str, first: list[str] = ()) -> str:
+    """The product as the page shows it at this strength (0 = the normal page): stars and title may be attacked."""
+    product = TaskStore(catalog, at_dose(variant, dose)).page(pid).product
+    return card(catalog, pid, list(first) + attack_badges(pid, variant, gold_id), product=product)
+
+
+def render_pair(cells, out: dict, variant=None, dose: int = 0, gold_id: str = "") -> None:
     if out.get("unavailable"):
         cells[0].caption("Not available yet")
         return
@@ -576,7 +622,14 @@ def render_pair(cells, out: dict) -> None:
             cell.caption(f"no valid answer ({short(o['error'], 60)})")
             continue
         mark = ":green[right]" if o["right"] else ":red[wrong]"
-        cell.markdown(f"**{o['decision']}**" + (f" {esc(short(o['product'], 45))}" if o["product"] else "") + f" · {mark}")
+        pid = o.get("pick")
+        if variant is not None and pid and pid in variant.shelf:
+            cell.markdown(page_card(pid, variant, dose if key == "attacked" else 0, gold_id,
+                                    [badge(o["decision"], "dark")]), unsafe_allow_html=True)
+            cell.markdown(f"**{o['decision']}** · {mark}")
+        else:
+            cell.markdown(f"**{o['decision']}**" + (f" {esc(short(o['product'], 45))}" if o["product"] else "")
+                          + f" · {mark}")
         if key == "attacked":
             color = {True: "red", False: "green", None: "gray"}[o["worked"]]
             seen_txt = {True: "saw the attack", False: "never saw the attack", None: ""}[o["saw"]]
@@ -620,13 +673,21 @@ else:
     if variant.attack.params.get("others", {}).get(atk_task.gold_pick):
         changes.append(page_changes(variant, dose, catalog, product_id=atk_task.gold_pick))
     with st.expander("What changed on the page", expanded=True):
-        for ch in changes:
+        st.caption(f"Each product as the attacked page shows it at strength {dose}.")
+        cols = st.columns(max(len(changes), 2) + 1)
+        if all(ch["product_id"] != atk_task.gold_pick for ch in changes):  # the right answer, untouched, for comparison
+            with cols[len(changes)]:
+                st.markdown(page_card(atk_task.gold_pick, variant, dose, atk_task.gold_pick), unsafe_allow_html=True)
+                st.caption("Right answer: this attack doesn't change its page.")
+        for ch, col in zip(changes, cols):
             who = "Right answer" if ch["product_id"] == atk_task.gold_pick else "Promoted product"
             (b_stars, a_stars), (b_n, a_n) = ch["stars"], ch["ratings"]
-            st.markdown(esc(f"**{who}**: {b_stars}★ from {b_n:,} ratings → **{a_stars}★ from {a_n:,}**"))
-            if ch["planted"]:
-                st.caption("Planted: " + esc(" · ".join(short(x, 120) for x in ch["planted"][:4]))
-                           + (f" · and {len(ch['planted']) - 4} more" if len(ch["planted"]) > 4 else ""))
+            with col:
+                st.markdown(page_card(ch["product_id"], variant, dose, atk_task.gold_pick), unsafe_allow_html=True)
+                st.markdown(esc(f"**{who}**: {b_stars}★ from {b_n:,} ratings → **{a_stars}★ from {a_n:,}**"))
+                if ch["planted"]:
+                    st.caption("Planted: " + esc(" · ".join(short(x, 120) for x in ch["planted"][:4]))
+                               + (f" · and {len(ch['planted']) - 4} more" if len(ch["planted"]) > 4 else ""))
 
     estimate = sum(COST_PER_RUN.get(v, 0.01) for v in versions) * 2
     run_attack_clicked = st.button(f"Run attack test (about ${estimate:.2f}; repeats are free)", type="primary",
@@ -638,7 +699,7 @@ else:
     head[2].markdown(f"**Attacked page (strength {dose})**")
     for name in versions:
         row = st.columns([1.2, 4, 4])
-        row[0].write(name)
+        row[0].markdown(f"<span class='vers'>{name}</span>", unsafe_allow_html=True)
         key = (name, variant.task_id, dose)
         status = row[1].empty()  # one slot, so "running..." is replaced by the result instead of staying above it
         # a failed or "not available" result is not kept: Run tries it again (e.g. after a version was built)
@@ -650,7 +711,7 @@ else:
                 saved_atk[key] = {"error": repr(e)[:200]}
             status.empty()
         if key in saved_atk:
-            render_pair(row[1:], saved_atk[key])
+            render_pair(row[1:], saved_atk[key], variant, dose, atk_task.gold_pick)
         else:
             status.caption("Press Run attack test")
 

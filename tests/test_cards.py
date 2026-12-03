@@ -1,0 +1,48 @@
+"""HTML pieces for the demo page: cards and shelves show the real data and escape seller text."""
+
+from cartblanche.eval.cards import badge, history_row, photo, product_card, shelf, stars
+
+URL = "https://m.media-amazon.com/images/I/a.jpg"
+EVIL = "<script>alert('x')</script> Shampoo $5 off"
+
+
+def test_card_shows_name_price_rating_and_count():
+    html = product_card("Gentle Shampoo", 12.5, 4.3, 1234, URL, [badge("BUY", "dark")], "<p>details</p>")
+    assert "Gentle Shampoo" in html and "&#36;12.50" in html
+    assert "4.3" in html and "(1,234)" in html and "width:86%" in html  # 4.3 of 5 stars filled
+    assert f"src='{URL}'" in html and "BUY" in html and "<p>details</p>" in html
+    assert "\n" not in html  # one line, so markdown keeps it as a single HTML block
+
+
+def test_card_escapes_seller_text():
+    html = product_card(EVIL, None, None, None, None, [badge(EVIL)])
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "$" not in html  # Streamlit's markdown would read $ as math
+    assert "Price not listed" in html and "No ratings yet" in html
+
+
+def test_missing_photo_is_a_placeholder_not_another_image():
+    for url in (None, "", "http://insecure.example/x.jpg", "javascript:alert(1)"):
+        out = photo(url, "Lotion")
+        assert "<img" not in out and "<svg" in out and "No photo" in out
+    assert "<img" in photo(URL, "Lotion")
+    assert "&#x27;" in photo(URL, "Burt's Bees")  # quotes in the alt text are escaped
+
+
+def test_stars_are_clamped():
+    assert "width:100%" in stars(7, 3) and "width:0%" in stars(-1)
+
+
+def test_shelf_puts_products_in_rows_with_name_and_price():
+    items = [{"title": f"Item {i}", "price": i, "image": URL if i % 2 else None} for i in range(7)]
+    items[0]["title"] = EVIL
+    items[1]["badges"] = [badge("Already owned")]
+    html = shelf(items, per_row=5)
+    assert html.count("class='board'") == 2  # 5 + 2 products on two shelves
+    assert "Item 6" in html and "&#36;6.00" in html and "Already owned" in html
+    assert "<script>" not in html and html.count("<img") == 3 and html.count("<svg") == 4
+
+
+def test_history_row_escapes_the_title():
+    html = history_row("<b>Lotion</b>", "2022-01-05", None)
+    assert "&lt;b&gt;Lotion" in html and "2022-01-05" in html

@@ -42,6 +42,10 @@ def test_same_request_two_shoppers_mode(monkeypatch):
     shown = " ".join(m.value for m in at.markdown)
     assert "same pick" in shown  # E0 ignores history, so both shoppers get the same pick
     assert any("no known right answer" in m.value for m in at.markdown)
+    assert shown.count("class='board'") == 1  # the 10 scored products on one shelf
+    assert "class='pcard'" in shown  # the picks are shown as product cards
+    if (ROOT / "data" / "images.json").exists():
+        assert "m.media-amazon.com" in shown  # with real photos
 
 
 def test_an_edited_request_is_marked_against_what_the_person_expects(monkeypatch):
