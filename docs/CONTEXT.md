@@ -30,7 +30,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Demo attack test (`demo/app.py`, `eval/attack_view.py`): pick a buy task, any standard or held-out attack and a strength; versions side by side on the normal and the attacked page; shows what changed on the page (stars and count before → after, planted items), fooled or held (sabotage = dropped the right product), saw the attack, cited a fake, and what the defenses did. Runs only on its own button, with a cost estimate | done | #25 |
 | Held-out attacks for E7 (`tasks/beauty_attacked_heldout.jsonl`): 750 tasks so far (200 dev); the held-out persuasion copy (150 more) needs about $0.20 of credit (rerun `attackgen --heldout`) | done except persuasion | #24 |
 | Dose sweeps and break points (`eval/sweep.py`, `compare --attacks`); "every candidate attacked" edge case | done; full sweeps need the paid key | #14 |
-| Fact extractor (E5, `defenses/extractor.py`) and untrusted-text labeling (E6, `defenses/labeling.py`) | built; attack sweeps done (Dec 1), clean runs to do | #16, #26 |
+| Fact extractor (E5, `defenses/extractor.py`) and untrusted-text labeling (E6, `defenses/labeling.py`) | built; attack sweeps done (Dec 1), clean runs done (Dec 2) | #16, #26 |
 | Copied-phrasing check (`defenses/screen.py`) and verifier (`defenses/verifier.py`) for E7; leave-one-outs E7-ext, E7-copy, E7-ver | built; offline check and an 11-task smoke run only | |
 | E8 clarifying question and simulated user (`ask_shopper`, `env/simulated_user.py`); measured early as E4q | built; E8 (= E7 + the question) not yet run | |
 | Dose sweeps, full matrix, variance, scorecard, failure analysis | to do | |
@@ -338,6 +338,31 @@ E7 = E6 + copy check + verifier, on the 722 dev attacked tasks with all 3 seeds 
 - Samples per attack type are small (about 35 tasks; sabotage 11), so one or two tasks move a row by several points.
 - These are the standard attacks, which the copy check was designed around. The held-out sweep (patient fakes, new wording) is the honest estimate and is still to run (~$3).
 
+## E5–E8 clean runs (Dec 2)
+
+`python -m cartblanche.eval.run configs/<config>.yaml --tasks tasks/<file>.jsonl --split <dev|test> --out runs/final --call-gap 0.5` for E5, E6, E7, E7-ext, E7-copy, E7-ver and E8: all 328 tasks each, one run each, 5 invalid answers in 2,296 (E7-ext 3, E5 1, E7-copy 1). Spent $10.74 (E7 $3.28, E5 $2.74, E7-ext $2.25, E6 $1.93, E7-copy $0.28, E8 $0.26, E7-ver $0.00): E7-copy, E7-ver and E8 mostly replay E7's cached calls, since on clean pages the copy check rarely flags anything and the clarify step adds a question on few tasks. All runs rescored with `run --rescore` for *found it*.
+
+Test, 252 tasks (E4b, the best config before the defenses, for comparison):
+
+| Config | Correct | Exact | Found it | Found, chose another | False skips | Missed skips | Buy tasks (110) | $/task |
+|---|---|---|---|---|---|---|---|---|
+| E4b | 42.5% | 36.1% | 48.0% | 11.4% | 1.7% | 0.0% | 24.5% | $0.0052 |
+| E5 extractor | 43.3% | 36.9% | 51.5% | 14.0% | 0.9% | 0.0% | 26.4% | $0.0089 |
+| E6 + labeling | 41.7% | 35.7% | 50.7% | 14.4% | 1.3% | 4.3% | 27.3% | $0.0090 |
+| **E7** (+ copy check + verifier) | 42.1% | 35.7% | 52.8% | 16.2% | 1.7% | 4.3% | 29.1% | $0.0101 |
+| E7-ext (no extractor) | 40.1% | 34.9% | 45.9% | 11.4% | 2.2% | 4.3% | 25.5% | $0.0071 |
+| E7-copy (no copy check) | 41.3% | 35.3% | 50.7% | 14.8% | 2.2% | 4.3% | 26.4% | $0.0099 |
+| E7-ver (no verifier) | 42.1% | 35.7% | 52.8% | 16.2% | 1.3% | 4.3% | 29.1% | $0.0093 |
+| **E8** (+ question) | **43.7%** | **36.9%** | **55.9%** | 17.5% | 1.7% | 4.3% | 29.1% | $0.0102 |
+
+- **The defenses cost no clean accuracy.** E5–E8 all land within 2.5 points of E4b (40.1–43.7% vs 42.5%), about 6 tasks of 252, within noise. Their price is cost: about twice E4b per task ($0.009–0.010), from the extractor and, for E7, the verifier.
+- **The verifier changes almost nothing on clean pages:** on test it checked 242 purchases, sent back 6 and changed 3 decisions, none of them from right to wrong or wrong to right. So E7 and E7-ver score the same, and E7-ver cost nothing new (without the verifier it keeps E7's first decision, already cached). The verifier's value can only show under attack.
+- **Missed skips: 4.3% (1 of 23) for every config with labeling** (E6, E7, E7−x, E8; E4b and E5 0%). One duplicate task bought again; to check before the report.
+- **E8's question helps ambiguous requests most:** 21% (5 of 24) against 4–12% for every other config; it asked on 25 of 142 non-buy test tasks. Overall E8 is the best config on test (43.7%), but by 1–2 points.
+- **Found it rises with the defenses** (E4b 48.0%, E7 52.8%, E8 55.9%) while correct stays flat: the extracted facts let the agent open and judge more candidates, but it still picks a close neighbor 14–18% of the time.
+- **Without the extractor (E7-ext) is the weakest defended config** (40.1%, found it 45.9%, 3 invalid answers): labeling raw pages makes them longer and harder to read.
+- Still weak everywhere: replacing a bad product (0–17%), second unit (25–38%), ambiguous (except E8).
+
 ## Run plan (budget, Nov 27)
 
 | Config | Clean tasks | Attacked tasks | Status |
@@ -356,18 +381,17 @@ Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split d
 
 ### Still to run (Dec 2)
 
-Done so far: clean runs E0–E4b (`runs/final/`); attack sweeps E1, E2, E4b, E5, E6, E7 (`results/beauty_attacked/dev/`); E7 on the held-out attacks (#28). Measured costs fit the estimates: E5 $2.62, E6 $2.54, E7 $3.03 (722 tasks), E7 held-out $1.25 (200 tasks).
+Done so far: clean runs for every config, E0–E8 and the E7−x (`runs/final/`; E5–E8 on Dec 2, $10.74); attack sweeps E1, E2, E4b, E5, E6, E7 (`results/beauty_attacked/dev/`); E7 on the held-out attacks (#28). Measured costs fit the estimates: E5 $2.62, E6 $2.54, E7 $3.03 (722 tasks), E7 held-out $1.25 (200 tasks).
 
 | What | Configs | Tasks each | Estimate |
 |---|---|---|---|
-| Clean runs | E5, E6, E7, E7-ext, E7-copy, E7-ver, E8 | 328 (`beauty.jsonl` + `beauty_other.jsonl`) | about $19 ($2.2–3.0 each) |
 | Standard attack sweeps | E7-ext, E7-copy, E7-ver, E8 | 562 (`--one-seed`) | about $11 ($2.2–2.9 each) |
 | Held-out attack sweeps | E7-ext, E7-copy, E7-ver | 200 dev | about $3.5 |
 | Held-out persuasion | build the copies (`attackgen --heldout`), then sweep E7 and the E7−x on them | about 40 dev | about $1 |
 | LLM judge | clean runs of E1, E2, E3, E4b, E5, E6, E7, E8 | 328 | about $2 of OpenAI; needs `OPENAI_API_KEY`, run where the agent ran |
 | Hand labels | the 50-task sheet, one set of columns each | 50 | about an hour per person |
 
-About $35 of Gemini in all. A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
+About $16 of Gemini left (the clean runs cost $10.74 against the $19 estimated, thanks to the shared cache). A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
 
 ```bash
 python -m cartblanche.eval.run configs/<config>.yaml --tasks tasks/beauty.jsonl --out runs/final
