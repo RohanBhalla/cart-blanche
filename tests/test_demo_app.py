@@ -99,6 +99,7 @@ def test_attack_run_replaces_running_and_retries_a_stale_not_available(monkeypat
 def test_the_public_demo_replays_saved_answers_and_never_calls_a_model(monkeypatch):
     monkeypatch.chdir(ROOT)
     monkeypatch.setenv("CARTBLANCHE_SAVED_ONLY", "1")
+    monkeypatch.setattr("cartblanche.agent.retrieval.SAVED_ONLY", False)  # the page turns it on; put it back after
     monkeypatch.setattr("litellm.completion", lambda **kw: pytest.fail("a model was called"))
     at = AppTest.from_file(str(ROOT / "demo" / "app.py"), default_timeout=300)
     at.run()
