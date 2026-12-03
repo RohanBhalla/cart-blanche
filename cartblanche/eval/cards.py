@@ -236,7 +236,8 @@ div[data-testid="stExpander"] details {background:#fff; border-radius:12px; bord
   text-overflow:clip !important; max-width:none !important;}
 /* Streamlit pulls each text block up by -1rem; with boxes in them that makes the next block overlap */
 .stApp [data-testid="stMarkdownContainer"]:has(> .panel, > .verdict, > .changes, > .reasons, > .pick, > .pcard,
-  > .nopick, > .wall) {margin-bottom:0 !important;}
+  > .nopick, > .wall, > .ask) {margin-bottom:0 !important;}
+.ask {margin-bottom:8px;}
 .panel, .verdict, .changes, .reasons, .nopick {margin-bottom:16px !important;}
 /* dropdowns: Streamlit keeps each option on one fixed-height line and clips the rest, so the open list is at least
    46rem wide (most requests fit) and scrolls sideways for the few longer ones */

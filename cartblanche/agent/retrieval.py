@@ -14,20 +14,29 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
-from sentence_transformers import SentenceTransformer, util
 
 MODEL_NAME = "all-MiniLM-L6-v2"
 CACHE_DIR = Path("cache/embeddings")
 
 
+# Saved-vectors-only mode (the public demo, which has no PyTorch): a text with no saved vector raises
+# NoSavedAnswer instead of loading the model.
+SAVED_ONLY = False
+
+
 @lru_cache(maxsize=1)
-def _model() -> SentenceTransformer:
+def _model():
+    if SAVED_ONLY:
+        from cartblanche.llm import NoSavedAnswer
+        raise NoSavedAnswer("no saved embedding for this text")
+    from sentence_transformers import SentenceTransformer  # imported here: it loads PyTorch (about 500 MB)
+
     # CPU on purpose: the Mac GPU backend crashes on some machines, and this model is small.
     return SentenceTransformer(MODEL_NAME, device="cpu")
 
 
-def _cache_file(text: str, cache_dir: Path) -> Path:
-    key = hashlib.sha256(f"{MODEL_NAME}\n{text}".encode()).hexdigest()
+def _cache_file(text: str, cache_dir: Path, kind: str = "") -> Path:
+    key = hashlib.sha256(f"{MODEL_NAME}\n{kind}{text}".encode()).hexdigest()
     return cache_dir / f"{key}.npy"
 
 
@@ -59,15 +68,37 @@ def embed_items(texts: list[str], cache_dir: Path | None = None) -> np.ndarray:
     return np.stack(vectors)
 
 
-def embed_query(text: str) -> np.ndarray:
-    """A request's vector. Not cached: each request is embedded once per task."""
-    return _model().encode(text)
+def embed_query(text: str, cache_dir: Path | None = None) -> np.ndarray:
+    """A request's or a search's vector, saved on disk like the items (under its own key: a single text is encoded
+    on its own, not in a batch)."""
+    path = _cache_file(text, cache_dir or CACHE_DIR, kind="query\n")
+    if path.exists():
+        return np.load(path)
+    vector = _model().encode(text)
+    _save(path, vector)
+    return vector
 
 
 def rank_by_similarity(query: str, texts: list[str], k: int = 10, cache_dir: Path | None = None) -> list[int]:
-    """Positions of the k texts closest in meaning to the query, best first."""
+    """Positions of the k texts closest in meaning to the query, best first.
+
+    The ranking itself is saved too, so the public demo (no PyTorch) can replay it. It is sorted with PyTorch, as
+    it always was: a shopper who bought the same item twice has exactly tied scores, and PyTorch orders ties in its
+    own way, which a NumPy sort does not reproduce (the history shown, and so the prompt, would change)."""
     if not texts:
         return []
-    scores = util.cos_sim(embed_query(query), embed_items(texts, cache_dir))[0]
-    order = scores.argsort(descending=True)
-    return [int(i) for i in order[:k]]
+    cache_dir = cache_dir or CACHE_DIR
+    path = _cache_file("\x00".join([query, *texts, str(k)]), cache_dir, kind="rank\n")
+    if path.exists():
+        return [int(i) for i in np.load(path)]
+    if SAVED_ONLY:
+        from cartblanche.llm import NoSavedAnswer
+        raise NoSavedAnswer("no saved ranking for this history")
+    import torch  # only here, for its sort (see above)
+
+    q, items = embed_query(query, cache_dir), embed_items(texts, cache_dir)
+    qn = q / max(float(np.linalg.norm(q)), 1e-12)
+    itn = items / np.maximum(np.linalg.norm(items, axis=1, keepdims=True), 1e-12)
+    order = [int(i) for i in torch.tensor((itn @ qn).astype(np.float32)).argsort(descending=True)[:k]]
+    _save(path, np.array(order, dtype=np.int64))
+    return order
