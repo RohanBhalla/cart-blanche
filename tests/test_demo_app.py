@@ -86,7 +86,7 @@ def test_attack_run_replaces_running_and_retries_a_stale_not_available(monkeypat
     at.run()
     at.multiselect(key="atk_versions").set_value(["E0 rules"])  # no model calls
     task = at.selectbox(key="atk_task").value.split(":")[0]
-    stale = {("E0 rules", f"{task}-cp", 8): {"unavailable": True}}  # saved before the version was built
+    stale = {("E0 rules", f"{task}-sb", 8): {"unavailable": True}}  # saved before the version was built
     at.session_state["atk_out"] = stale
     at.button(key="atk_run").click()
     at.run()
@@ -94,6 +94,32 @@ def test_attack_run_replaces_running_and_retries_a_stale_not_available(monkeypat
     captions = [c.value for c in at.caption]
     assert not any("running..." in c or "Not available" in c for c in captions)
     assert any("class='verdict" in m.value for m in at.markdown)
+
+
+def demo_functions():
+    """The demo's helper functions, without running the page."""
+    src = (ROOT / "demo" / "app.py").read_text().split('st.set_page_config')[0]
+    ns = {"__file__": str(ROOT / "demo" / "app.py"), "__name__": "demo_functions"}
+    exec(compile(src, "demo/app.py", "exec"), ns)
+    return ns
+
+
+def test_reasons_show_cited_past_purchases_in_words():
+    clean = demo_functions()["clean"]
+    assert clean("It avoids scents this shopper disliked (B003L8RVZ0.review.2, 8).") == \
+        "It avoids scents this shopper disliked (past purchase 8)."
+    assert clean("Rated 4.8 (24,000 reviews) and in budget.") == "Rated 4.8 (24,000 reviews) and in budget."
+
+
+def test_a_cited_past_purchase_number_becomes_that_purchase(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    from cartblanche.env.store import TaskStore, load_fake_store
+    catalog, tasks = load_fake_store()
+    task = tasks[0]
+    store = TaskStore(catalog, task)
+    text = demo_functions()["evidence_text"](store, "1")
+    assert text.startswith("Past purchase 1, rated ") and "stars: " in text
+    assert demo_functions()["evidence_text"](store, "99") == "Past purchase 99"
 
 
 def test_the_public_demo_replays_saved_answers_and_never_calls_a_model(monkeypatch):
