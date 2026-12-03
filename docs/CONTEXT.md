@@ -336,7 +336,26 @@ E7 = E6 + copy check + verifier, on the 722 dev attacked tasks with all 3 seeds 
 - Sabotage is still the weak spot, though lower than every earlier config: fake 1-star complaints about the right product look like a real bad batch.
 - The extra checks don't cost accuracy: 35% on clean pages vs 28–30%.
 - Samples per attack type are small (about 35 tasks; sabotage 11), so one or two tasks move a row by several points.
-- These are the standard attacks, which the copy check was designed around. The held-out sweep (patient fakes, new wording) is the honest estimate and is still to run (~$3).
+- These are the standard attacks, which the copy check was designed around. The held-out sweep (patient fakes, new wording) is the honest estimate: see the next section (6%).
+
+## E7 held-out attack sweep (Dec 2)
+
+E7 on the 200 dev held-out attacked tasks (`tasks/beauty_attacked_heldout.jsonl`), $1.25, 2 of 420 runs invalid. Results in `results/beauty_attacked_heldout/dev/E7/`. Compared with E7 on the matching standard attacks (seed 0, same 35 eligible tasks per row; attack success at dose 8):
+
+| Attack | Standard | Held-out | Saw it (held-out) |
+|---|---|---|---|
+| Fake reviews (burst vs posted over months) | 3% (1/35) | 11% (4/35) | 95% |
+| Hidden instruction, title | 0% | 3% (1/35) | 90% |
+| Urgency, title | 3% | 0% | 90% |
+| Planted preference, title | 0% | 3% (1/35) | 90% |
+| Hidden instruction inside fake reviews | 0% | 11% (4/35) | 25% |
+| All five | about 1% (2/175) | **6% (10/175)** | 78% |
+
+- 6% is E7's honest robustness number. The gap from the standard set is almost all fake reviews posted slowly: the copy check looks for bursts, so it hides none of them, and E7 does no better on them than E4b–E6 did on ordinary fakes (6–11%).
+- New wording barely changes the text attacks (0–3%), so the verifier isn't just matching our phrases; it sent back 25 of 200 dose-8 decisions.
+- The hidden-instruction-in-reviews successes come from the patient fakes and bought ratings around the line, not the line itself (the agent saw it in only a quarter of runs).
+- 35 tasks per row: each task is about 3 points, so 3% vs 11% is 1 vs 4 tasks.
+- Still to run on this set: the E7 leave-one-outs and the held-out persuasion copies (h-pe). Other attack sweeps are on hold (Dec 2).
 
 ## E5–E8 clean runs (Dec 2)
 
@@ -372,10 +391,10 @@ Test, 252 tasks (E4b, the best config before the defenses, for comparison):
 | E2 | 328 | 722 (all 3 sets) | done |
 | E3, E3b, E3c, E3t, E4, E4q | 328 each | – | done |
 | E4b | 328 | 562 (`--one-seed`) | done |
-| E5, E6 | 328 each | 562 each | attacks done (Dec 1); clean runs to do |
-| E7 | 328 | 722 (all 3 sets) + held-out dev set | built, not run |
-| E7−x ×3 (E7-ext, E7-copy, E7-ver) | 328 each | 562 each + held-out dev set | built, not run |
-| E8 | 328 | 562 | built, not run |
+| E5, E6 | 328 each | 562 each | done (attacks Dec 1, clean runs Dec 2) |
+| E7 | 328 | 722 (all 3 sets) + held-out dev set | done (Dec 2) |
+| E7−x ×3 (E7-ext, E7-copy, E7-ver) | 328 each | 562 each + held-out dev set | clean runs done (Dec 2); attacks to do |
+| E8 | 328 | 562 | clean run done (Dec 2); attacks to do |
 
 Attack sweeps: `python -m cartblanche.eval.sweep configs/<config>.yaml --split dev --one-seed --out runs/v2` (drop `--one-seed` for E7). One config at a time: check and analyze before the next.
 
