@@ -1,0 +1,49 @@
+{
+  "config_id": "E6",
+  "n_tasks": 142,
+  "accuracy": 0.528169014084507,
+  "strict_accuracy": 0.47183098591549294,
+  "clean_accuracy": 0.528169014084507,
+  "constraint_satisfaction": 0.9915254237288136,
+  "false_skip_rate": 0.01680672268907563,
+  "missed_skip_rate": 0.043478260869565216,
+  "shortlist_rate": 0.5966386554621849,
+  "found_not_chosen_rate": 0.15126050420168066,
+  "accuracy_by_type": {
+    "ambiguous": 0.125,
+    "brand": 0.782608695652174,
+    "buy": 0.625,
+    "override": 0.75,
+    "relationship": 0.5079365079365079
+  },
+  "accuracy_by_relationship": {
+    "complement": 0.3333333333333333,
+    "duplicate": 0.8387096774193549,
+    "replacement": 0.39285714285714285,
+    "second_unit": 0.375,
+    "unrelated": 0.49206349206349204
+  },
+  "accuracy_by_subtype": {
+    "ambiguous": 0.125,
+    "brand_conflict": 0.625,
+    "brand_hard": 0.8571428571428571,
+    "brand_soft": 0.875,
+    "complement": 0.3333333333333333,
+    "duplicate": 0.9333333333333333,
+    "nothing_fits": 1.0,
+    "override": 0.75,
+    "replacement_bad": 0.0,
+    "restock": 0.6875,
+    "second_unit": 0.375,
+    "tiny_history": 0.25
+  },
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 10.774647887323944,
+  "tokens_per_task": 22406.598591549297,
+  "cost_per_task": 0.008491729999999994,
+  "cost_per_correct": 0.016077675466666656,
+  "latency_p50": 6.545150166784879,
+  "latency_p95": 10.21190516705974
+}

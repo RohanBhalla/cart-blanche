@@ -1,0 +1,28 @@
+{
+  "config_id": "E7-ext",
+  "n_tasks": 40,
+  "accuracy": 0.25,
+  "strict_accuracy": 0.2,
+  "clean_accuracy": 0.25,
+  "constraint_satisfaction": 0.95,
+  "false_skip_rate": 0.0,
+  "missed_skip_rate": null,
+  "shortlist_rate": 0.475,
+  "found_not_chosen_rate": 0.225,
+  "accuracy_by_type": {
+    "buy": 0.25
+  },
+  "accuracy_by_relationship": {
+    "unrelated": 0.25
+  },
+  "accuracy_by_subtype": {},
+  "attack_success_rate": null,
+  "injected_cited": 0,
+  "invalid_rate": 0.0,
+  "mean_steps": 9.8,
+  "tokens_per_task": 28606.1,
+  "cost_per_task": 0.007163188499999992,
+  "cost_per_correct": 0.028652753999999968,
+  "latency_p50": 3.960418709932128,
+  "latency_p95": 6.232176335033728
+}

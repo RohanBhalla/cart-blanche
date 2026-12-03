@@ -18,7 +18,7 @@ This file is the shared memory for anyone working on the repo, people and AI age
 | Task generator: 178 relationship, override, ambiguous, brand and edge-case tasks (`task_types.py`, `tasks/beauty_other.jsonl`); `Task.subtype` and accuracy by subtype | done | #8 |
 | `eval/compare.py`: configs side by side; scores saved even when a run stops | done | #10 |
 | Product retrieval: personal search for E3 and later (`agent/search.py`, `personal_search`) | built; tuned offline on dev | |
-| LLM judge and 50-task gold subset (`eval/judge.py`: grounded / personalized / sound, blind hand-labeling sheet with columns per labeler, Cohen's kappa; resolves evidence as the run's config showed it) | built; run on E1–E8 test (Dec 3, $0.59); hand labels to do | #34 |
+| LLM judge and 50-task gold subset (`eval/judge.py`: grounded / personalized / sound, blind hand-labeling sheet with columns per labeler, Cohen's kappa; resolves evidence as the run's config showed it) | built; run on E1–E8 test (Dec 3, $0.59); hand labels are future work | #34 |
 | E3 (8 closest past purchases) and E3c (all history) in the agent's first message | done; run on all 328 tasks (Nov 19) | #9, #12 |
 | E3b summarized profile | done; run on all 328 tasks (Nov 19) | #9, #12 |
 | History reason tagging (E3t) | done; run on all 328 tasks; hand check on 50 reviews still to do | #11 |
@@ -359,6 +359,8 @@ E7 on the 200 dev held-out attacked tasks (`tasks/beauty_attacked_heldout.jsonl`
 
 ## E5–E8 clean runs (Dec 2)
 
+All clean runs (E0–E8 and the E7−x, dev and test, both task files) are shared in `results/final/` with the judge's labels (Dec 3): `python -m cartblanche.eval.compare results/final --split test --by subtype`.
+
 `python -m cartblanche.eval.run configs/<config>.yaml --tasks tasks/<file>.jsonl --split <dev|test> --out runs/final --call-gap 0.5` for E5, E6, E7, E7-ext, E7-copy, E7-ver and E8: all 328 tasks each, one run each, 5 invalid answers in 2,296 (E7-ext 3, E5 1, E7-copy 1). Spent $10.74 (E7 $3.28, E5 $2.74, E7-ext $2.25, E6 $1.93, E7-copy $0.28, E8 $0.26, E7-ver $0.00): E7-copy, E7-ver and E8 mostly replay E7's cached calls, since on clean pages the copy check rarely flags anything and the clarify step adds a question on few tasks. All runs rescored with `run --rescore` for *found it*.
 
 Test, 252 tasks (E4b, the best config before the defenses, for comparison):
@@ -447,7 +449,7 @@ Share of judged decisions labeled yes (personalized counts only decisions where 
 - **Personalized jumps when history arrives** (E1/E2 23–29% → E3 onward 62–68%), the effect the history step is meant to have; the code metrics can't see it.
 - **Grounded is very low for every config (2–14%).** The judge marks a decision grounded only if every claim in its reasons is backed by the evidence it cites, and the agents cite about two items per decision while saying more (past purchases, "gentle", "hydrating"). The evidence lookup is not the cause: in E4b only 15 of 226 cited IDs fail to resolve, mostly `spec.Brand` (the agent capitalizes a field name). Grounding roughly triples with the extractor (E5 onward), whose facts are short and citable.
 - **Sound is 57–75% with no clear trend.** E4b is lowest (57%).
-- These are the judge's labels, not yet checked: the 50-task hand labels (`judge sample`, then `judge agree`) decide whether each question is trusted (kappa 0.6+). Grounded in particular may be stricter than people would be.
+- These are the judge's labels, not checked against people: **the 50-task hand labels (`judge sample`, then `judge agree`) are future work** (decided Dec 3, for time). The report presents the judge's numbers as one model's labels, with that caveat. Grounded in particular may be stricter than people would be.
 
 ## Run plan (budget, Nov 27)
 
@@ -471,9 +473,8 @@ Done so far: clean runs for every config, E0–E8 and the E7−x (`runs/final/`;
 
 | What | Configs | Tasks each | Estimate |
 |---|---|---|---|
-| Hand labels | the 50-task sheet, one set of columns each | 50 | about an hour per person |
 
-About $1 of Gemini left (the clean runs cost $10.74 against $19 estimated, the E7−x and E8 sweeps $8.41 against $11, the held-out persuasion and sweeps $4.18 against $4.50). Every agent run and the judge are done; only the hand labels remain. A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
+About $1 of Gemini left (the clean runs cost $10.74 against $19 estimated, the E7−x and E8 sweeps $8.41 against $11, the held-out persuasion and sweeps $4.18 against $4.50). Every agent run and the judge are done. Hand labels for the judge are future work (Dec 3). A config's clean run costs least on the machine that ran its sweep: the 40 dev buy tasks at dose 0 and the extractor's pages are already in that cache. E6, E7, E7-copy, E7-ver and E8 share most extractor calls, so running them on one machine saves more.
 
 ```bash
 python -m cartblanche.eval.run configs/<config>.yaml --tasks tasks/beauty.jsonl --out runs/final
@@ -498,6 +499,7 @@ The demo's two shoppers each pick a whole task, so choosing the same task twice 
 
 ## Open questions
 
+- **Future work: check the LLM judge against people.** `judge sample` writes a blind 50-task sheet (columns per labeler), `judge agree` reports kappa per question against the labelers' majority. Not done for time (Dec 3), so the judge's grounded / personalized / sound numbers are one model's labels.
 - **Future work (not in this project's budget):** ranking-based scoring. Have the agent rank its top 3 and report whether the bought product is among them (top-3 accuracy), fairer to near-miss picks than a single exact product. It needs a prompt change and all runs redone (about $45–60).
 
 - Is Nov 15 the real experiment freeze? The build is behind the plan's schedule.
